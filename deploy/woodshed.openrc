@@ -29,6 +29,8 @@ depend() {
 
 start_pre() {
 	export PORT HOST WOODSHED_DATA
+	if [ -n "${ANTHROPIC_API_KEY}" ]; then export ANTHROPIC_API_KEY; fi
+	if [ -n "${WOODSHED_MODEL}" ]; then export WOODSHED_MODEL; fi
 	checkpath -d -o "${WOODSHED_USER}:${WOODSHED_USER}" -m 0750 "${WOODSHED_DATA}"
 	checkpath -f -o "${WOODSHED_USER}:${WOODSHED_USER}" -m 0640 "${output_log}"
 }

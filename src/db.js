@@ -30,6 +30,10 @@ export function openDb(dataDir) {
     );
   `);
 
+  // Migrations for databases created by earlier versions.
+  const cols = db.prepare('PRAGMA table_info(songs)').all().map((c) => c.name);
+  if (!cols.includes('photo')) db.exec('ALTER TABLE songs ADD COLUMN photo TEXT');
+
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM songs').get();
   if (n === 0) {
     const ins = db.prepare(
@@ -42,7 +46,7 @@ export function openDb(dataDir) {
   return new SongStore(db);
 }
 
-const LIST_COLS = 'id, title, artist, format, bpm, status, updated_at';
+const LIST_COLS = 'id, title, artist, format, bpm, status, photo IS NOT NULL AS has_photo, updated_at';
 
 class SongStore {
   constructor(db) {
@@ -70,20 +74,20 @@ class SongStore {
   create(song) {
     const r = this.db
       .prepare(
-        'INSERT INTO songs (title, artist, format, body, bpm, status, notes) VALUES (?,?,?,?,?,?,?)'
+        'INSERT INTO songs (title, artist, format, body, bpm, status, notes, photo) VALUES (?,?,?,?,?,?,?,?)'
       )
-      .run(song.title, song.artist, song.format, song.body, song.bpm, song.status, song.notes);
+      .run(song.title, song.artist, song.format, song.body, song.bpm, song.status, song.notes, song.photo ?? null);
     return this.get(Number(r.lastInsertRowid));
   }
 
   update(id, song) {
     const r = this.db
       .prepare(
-        `UPDATE songs SET title=?, artist=?, format=?, body=?, bpm=?, status=?, notes=?,
+        `UPDATE songs SET title=?, artist=?, format=?, body=?, bpm=?, status=?, notes=?, photo=?,
            updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
          WHERE id = ?`
       )
-      .run(song.title, song.artist, song.format, song.body, song.bpm, song.status, song.notes, id);
+      .run(song.title, song.artist, song.format, song.body, song.bpm, song.status, song.notes, song.photo ?? null, id);
     return r.changes ? this.get(id) : null;
   }
 
@@ -115,6 +119,8 @@ export function validateSong(input) {
       bpm,
       status,
       notes: String(input.notes ?? ''),
+      // undefined = leave as is (on update); null = no photo; string = photo filename
+      photo: input.photo === undefined ? undefined : input.photo === null || input.photo === '' ? null : String(input.photo),
     },
   };
 }

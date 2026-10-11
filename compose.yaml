@@ -2,6 +2,9 @@ services:
   woodshed:
     build: .
     restart: unless-stopped
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      WOODSHED_MODEL: ${WOODSHED_MODEL:-claude-opus-5-5}
     ports:
       - "8484:8484"
     volumes:

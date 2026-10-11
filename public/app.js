@@ -1,5 +1,6 @@
 // Woodshed front end: hash-routed vanilla JS, no build step.
 import * as alphaTab from '/vendor/alphatab/alphaTab.mjs';
+import { texErrors, barWarnings } from '/tabcheck.js';
 
 const view = document.getElementById('view');
 const STATUSES = ['learning', 'practicing', 'comfortable'];
@@ -46,7 +47,8 @@ function debounce(fn, ms) {
 
 async function api(path, opts = {}) {
   const res = await fetch(`/api${path}`, {
-    ...opts,
+    method: opts.method ?? 'GET',
+    signal: opts.signal,
     headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
@@ -73,21 +75,10 @@ function onLeave(fn) {
 
 // ---------------------------------------------------------------- renderers
 
-/** Turns alphaTab's nested parse errors into "Line 3, col 13: …" messages a person can act on. */
-function describeTabError(e) {
-  const lines = [];
-  for (let err = e, depth = 0; err && depth < 5; err = err.inner ?? err.cause, depth++) {
-    for (const bag of [err.lexerDiagnostics, err.parserDiagnostics, err.semanticDiagnostics]) {
-      for (const d of bag?.errors ?? []) {
-        lines.push(d.start ? `Line ${d.start.line}, col ${d.start.col}: ${d.message}` : d.message);
-      }
-    }
-  }
-  return lines.length ? lines.join('\n') : (e?.message ?? String(e));
-}
+const describeTabError = (e) => texErrors(e).join('\n');
 
 /** Renders alphaTex into `el`. Returns the AlphaTabApi so callers can drive playback. */
-function renderTab(el, tex, { player = false, profile = 'Tab', onError, onRendered } = {}) {
+function renderTab(el, tex, { player = false, profile = 'Tab', onError, onRendered, onWarnings } = {}) {
   const at = new alphaTab.AlphaTabApi(el, {
     core: { fontDirectory: '/vendor/alphatab/font/' },
     display: {
@@ -106,6 +97,7 @@ function renderTab(el, tex, { player = false, profile = 'Tab', onError, onRender
   });
   at.error.on((e) => onError?.(describeTabError(e)));
   at.renderFinished.on(() => onRendered?.());
+  at.scoreLoaded.on((score) => onWarnings?.(barWarnings(score)));
   try {
     at.tex(tex);
   } catch (e) {
@@ -122,6 +114,15 @@ function renderChordPro(el, text, semitones = 0) {
   if (semitones) song = song.transpose(semitones);
   el.innerHTML = new CSJ.HtmlDivFormatter().format(song);
   return song.getChords();
+}
+
+function photoBox(name, { open = false } = {}) {
+  if (!name) return '';
+  const src = `/api/photos/${encodeURIComponent(name)}`;
+  return `<details class="photo-box"${open ? ' open' : ''}>
+      <summary>Original photo</summary>
+      <a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Photo of the original page" loading="lazy"></a>
+    </details>`;
 }
 
 // Small Web Audio metronome for chord sheets (alphaTab has its own for tabs).
@@ -250,6 +251,7 @@ async function songView(id) {
       </div>
       <div class="controls" id="controls"></div>
       ${song.notes ? `<div class="notes">${esc(song.notes)}</div>` : ''}
+      ${photoBox(song.photo)}
       <div class="render-error" id="err" hidden></div>
       <div class="chords-used" id="chords" hidden></div>
       <div class="paper"><div id="sheet" class="${isTab ? '' : 'chord-sheet'}"></div></div>
@@ -411,16 +413,35 @@ async function songView(id) {
   }
 }
 
-async function editView(id) {
+/**
+ * @param {number|null} id   existing song, or null for a new one
+ * @param {object} [scan]    result from /api/scan: { draft, photo, uncertain, warnings, errors, repaired }
+ */
+async function editView(id, scan = null) {
   view.className = 'wide';
   const song = id
     ? await api(`/songs/${id}`)
-    : { title: '', artist: '', format: 'alphatex', body: TEMPLATES.alphatex, bpm: 80, status: 'learning', notes: '' };
-  document.title = `${id ? 'Edit' : 'New'} · Woodshed`;
+    : scan
+      ? { ...scan.draft, photo: scan.photo }
+      : { title: '', artist: '', format: 'alphatex', body: TEMPLATES.alphatex, bpm: 80, status: 'learning', notes: '' };
+  document.title = `${id ? 'Edit' : scan ? 'Review scan' : 'New'} · Woodshed`;
+
+  const reviewItems = scan ? [...scan.errors, ...scan.uncertain] : [];
+  const review = scan
+    ? `<div class="scan-review">
+        <strong>Check this against your photo before saving.</strong>
+        ${reviewItems.length
+          ? `<p>Claude wasn't sure about:</p><ul>${reviewItems.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`
+          : '<p>Claude was confident about everything, but handwriting is tricky, so give it a once-over.</p>'}
+        ${scan.repaired ? '<p class="muted">The first attempt had a formatting problem; Claude fixed it on a second pass.</p>' : ''}
+      </div>`
+    : '';
 
   const el = h(`
-    <section class="editor">
+    <section class="editor${scan ? ' reviewing' : ''}">
+      ${review}
       <form id="form" novalidate>
+        ${song.photo && !id ? `<input type="hidden" name="photo" value="${esc(song.photo)}">` : ''}
         <div class="fields">
           <div class="full"><label for="title">Title</label><input type="text" id="title" name="title" required value="${esc(song.title)}"></div>
           <div><label for="artist">Artist</label><input type="text" id="artist" name="artist" value="${esc(song.artist)}"></div>
@@ -443,14 +464,16 @@ async function editView(id) {
         <div class="form-actions">
           <div style="display:flex;gap:8px">
             <button type="submit" class="btn btn-accent">Save</button>
-            <a class="btn" href="${id ? `#/song/${id}` : '#/'}" id="cancel">Cancel</a>
+            <a class="btn" href="${id ? `#/song/${id}` : scan ? '#/scan' : '#/'}" id="cancel">${scan ? 'Discard' : 'Cancel'}</a>
           </div>
           ${id ? '<button type="button" class="btn btn-danger" id="delete">Delete</button>' : ''}
         </div>
       </form>
       <div class="preview-pane">
+        ${photoBox(song.photo, { open: Boolean(scan) })}
         <label>Preview</label>
         <div class="render-error" id="err" hidden></div>
+        <div class="render-warn" id="warn" hidden></div>
         <div class="paper"><div id="preview"></div></div>
       </div>
     </section>`);
@@ -465,8 +488,13 @@ async function editView(id) {
     err.textContent = m;
     err.hidden = !m;
   };
+  const warn = el.querySelector('#warn');
+  const showWarnings = (list) => {
+    warn.textContent = list.join('\n');
+    warn.hidden = !list.length;
+  };
 
-  let dirty = false;
+  let dirty = Boolean(scan); // a scan is unsaved work from the start
   const beforeUnload = (e) => {
     if (dirty) e.preventDefault();
   };
@@ -484,9 +512,10 @@ async function editView(id) {
       preview.className = '';
       if (!at) {
         preview.innerHTML = '';
-        at = renderTab(preview, body.value, { onError: showErr, onRendered: () => showErr('') });
+        at = renderTab(preview, body.value, { onError: showErr, onRendered: () => showErr(''), onWarnings: showWarnings });
       } else {
         showErr('');
+        showWarnings([]); // refilled by scoreLoaded if the new text parses
         try {
           at.tex(body.value);
         } catch (e) {
@@ -499,6 +528,7 @@ async function editView(id) {
         at = null;
       }
       preview.className = 'chord-sheet';
+      showWarnings([]);
       try {
         renderChordPro(preview, body.value);
         showErr('');
@@ -592,6 +622,7 @@ r.4            → quarter rest
         ? await api(`/songs/${id}`, { method: 'PUT', body: data })
         : await api('/songs', { method: 'POST', body: data });
       dirty = false;
+      if (scan) sessionStorage.removeItem(SCAN_KEY);
       location.hash = `#/song/${saved.id}`;
     } catch (ex) {
       formErr.textContent = ex.message;
@@ -607,7 +638,143 @@ r.4            → quarter rest
 
   paintHelpers();
   refresh();
-  if (!id) el.querySelector('#title').focus({ preventScroll: true });
+  if (!id && !scan) el.querySelector('#title').focus({ preventScroll: true });
+}
+
+
+// ---------------------------------------------------------------- scanning
+
+const SCAN_KEY = 'woodshed.scan';
+const SCAN_MAX_EDGE = 2576; // Claude's high-res vision tier; larger gets downscaled anyway
+
+/** Shrinks a phone photo (often 12+ MP) to a JPEG Claude can read in full detail, honoring EXIF rotation. */
+async function prepareImage(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, SCAN_MAX_EDGE / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale);
+  const hgt = Math.round(bmp.height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = hgt;
+  canvas.getContext('2d').drawImage(bmp, 0, 0, w, hgt);
+  bmp.close?.();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = () => reject(fr.error);
+    fr.readAsDataURL(blob);
+  });
+}
+
+async function scanView() {
+  view.className = '';
+  document.title = 'Scan · Woodshed';
+  const config = await api('/config');
+  let hint = sessionStorage.getItem('woodshed.scanHint') ?? 'auto';
+
+  const el = h(`
+    <section class="scan">
+      <div class="song-head">
+        <div>
+          <h1>Scan a page</h1>
+          <div class="sub">Snap your handwritten tab or chord sheet. Claude transcribes it, then you check it against the photo before saving.</div>
+        </div>
+      </div>
+      ${config.scan ? '' : `<div class="render-error">Scanning isn't set up on this server yet: it needs an Anthropic API key in <code>ANTHROPIC_API_KEY</code>.</div>`}
+      <label>What's on the page?</label>
+      <div class="seg" role="radiogroup" aria-label="What's on the page">
+        <button type="button" role="radio" data-hint="auto">Not sure</button>
+        <button type="button" role="radio" data-hint="alphatex">Tab</button>
+        <button type="button" role="radio" data-hint="chordpro">Chords &amp; lyrics</button>
+      </div>
+      <div class="scan-actions">
+        <label class="btn btn-accent big${config.scan ? '' : ' disabled'}">
+          <input type="file" accept="image/*" capture="environment" id="cam" hidden ${config.scan ? '' : 'disabled'}>
+          Take photo
+        </label>
+        <label class="btn big${config.scan ? '' : ' disabled'}">
+          <input type="file" accept="image/*" id="pick" hidden ${config.scan ? '' : 'disabled'}>
+          Choose a photo
+        </label>
+      </div>
+      <p class="tips">For the best read: one song per photo, shoot straight on, good light, no shadows across the lines.</p>
+      <div id="scan-status" aria-live="polite"></div>
+      <img id="scan-img" class="scan-img" alt="The photo being scanned" hidden>
+    </section>`);
+  view.replaceChildren(el);
+
+  const status = el.querySelector('#scan-status');
+  const img = el.querySelector('#scan-img');
+  const paintHint = () =>
+    el.querySelectorAll('[data-hint]').forEach((b) => b.setAttribute('aria-checked', b.dataset.hint === hint));
+  el.querySelectorAll('[data-hint]').forEach((b) =>
+    b.addEventListener('click', () => {
+      hint = b.dataset.hint;
+      sessionStorage.setItem('woodshed.scanHint', hint);
+      paintHint();
+    })
+  );
+  paintHint();
+
+  let controller = null;
+  onLeave(() => controller?.abort());
+
+  const run = async (dataUrl) => {
+    controller?.abort();
+    controller = new AbortController();
+    const started = Date.now();
+    status.innerHTML = `<div class="scan-progress"><span class="spinner"></span><span>Reading your handwriting… <span id="elapsed">0s</span></span></div>
+      <p class="tips">Usually 10–40 seconds. Keep this screen open.</p>`;
+    const tick = setInterval(() => {
+      const e = status.querySelector('#elapsed');
+      if (e) e.textContent = `${Math.round((Date.now() - started) / 1000)}s`;
+    }, 1000);
+    try {
+      const result = await api('/scan', { method: 'POST', body: { image: dataUrl, hint }, signal: controller.signal });
+      sessionStorage.setItem(SCAN_KEY, JSON.stringify(result));
+      location.hash = '#/scan/review';
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      status.innerHTML = `<div class="render-error">${esc(e.message)}</div><button type="button" class="btn" id="retry">Try again</button>`;
+      status.querySelector('#retry').addEventListener('click', () => run(dataUrl));
+    } finally {
+      clearInterval(tick);
+    }
+  };
+
+  for (const input of el.querySelectorAll('input[type=file]')) {
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      input.value = ''; // allow picking the same file again
+      if (!file) return;
+      status.innerHTML = '<div class="scan-progress"><span class="spinner"></span><span>Preparing photo…</span></div>';
+      let dataUrl;
+      try {
+        dataUrl = await prepareImage(file);
+      } catch {
+        status.innerHTML = `<div class="render-error">Couldn't open that image. Try a JPEG or PNG.</div>`;
+        return;
+      }
+      img.src = dataUrl;
+      img.hidden = false;
+      run(dataUrl);
+    });
+  }
+}
+
+function scanReviewView() {
+  let result = null;
+  try {
+    result = JSON.parse(sessionStorage.getItem(SCAN_KEY) ?? 'null');
+  } catch {
+    /* corrupted */
+  }
+  if (!result?.draft) {
+    location.hash = '#/scan';
+    return;
+  }
+  return editView(null, result);
 }
 
 // ---------------------------------------------------------------- router
@@ -627,6 +794,8 @@ async function route() {
   try {
     if (hash === '/') await libraryView();
     else if (hash === '/new') await editView(null);
+    else if (hash === '/scan') await scanView();
+    else if (hash === '/scan/review') await scanReviewView();
     else if ((m = hash.match(/^\/song\/(\d+)$/))) await songView(Number(m[1]));
     else if ((m = hash.match(/^\/song\/(\d+)\/edit$/))) await editView(Number(m[1]));
     else view.innerHTML = '<p class="empty">Page not found. <a href="#/">Back to the library</a></p>';
@@ -636,6 +805,12 @@ async function route() {
 }
 
 window.addEventListener('hashchange', route);
+// Only show the Scan button when the server has an API key.
+api('/config')
+  .then((c) => {
+    document.getElementById('scan-btn').hidden = !c.scan;
+  })
+  .catch(() => {});
 // ChordSheetJS is a classic deferred script; make sure it's there before first render.
 if (window.ChordSheetJS) route();
 else window.addEventListener('DOMContentLoaded', route, { once: true });

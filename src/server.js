@@ -6,6 +6,8 @@ import { createReadStream, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, validateSong } from './db.js';
+import { PhotoStore } from './photos.js';
+import { transcribe, scanEnabled, ScanError, MODEL } from './scan.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT ?? 8484);
@@ -13,6 +15,11 @@ const HOST = process.env.HOST ?? '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.WOODSHED_DATA ?? path.join(ROOT, 'data'));
 
 const store = openDb(DATA_DIR);
+const photos = new PhotoStore(DATA_DIR);
+photos.sweepPending();
+setInterval(() => photos.sweepPending(), 3600 * 1000).unref();
+
+const MAX_IMAGE_BYTES = 7_500_000; // stays under the API's 10 MB base64 limit
 
 // URL prefix -> directory on disk
 const STATIC_MOUNTS = [
@@ -29,6 +36,8 @@ const MIME = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
@@ -64,8 +73,75 @@ async function readJson(req, limit = 1_000_000) {
   }
 }
 
+function sniffImageType(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+// Works out which photo a saved song should point at, moving a freshly scanned
+// photo out of "pending" if needed. Throws a 400 for an unknown photo.
+function resolvePhoto(requested, current) {
+  if (requested === undefined) return current ?? null;
+  if (requested === null) return null;
+  if (requested === current) return current;
+  if (!photos.commit(requested)) throw Object.assign(new Error('photo not found; scan it again'), { status: 400 });
+  return requested;
+}
+
+async function handleScan(req, res) {
+  if (!scanEnabled()) {
+    return sendJson(res, 503, { error: 'Scanning needs an Anthropic API key. Set ANTHROPIC_API_KEY on the server.' });
+  }
+  const { image, hint = 'auto' } = await readJson(req, 12_000_000);
+  if (typeof image !== 'string' || !image) return sendJson(res, 400, { error: 'image is required (base64)' });
+  const buf = Buffer.from(image.replace(/^data:[^,]*,/, ''), 'base64');
+  if (buf.length > MAX_IMAGE_BYTES) return sendJson(res, 413, { error: 'Image is too large; keep it under 7 MB' });
+  const mediaType = sniffImageType(buf);
+  if (!mediaType) return sendJson(res, 400, { error: 'Send a JPEG, PNG or WebP photo' });
+
+  const photo = photos.savePending(buf, mediaType);
+  try {
+    const result = await transcribe(buf.toString('base64'), mediaType, hint);
+    console.log(
+      `scan: ${result.draft.format} "${result.draft.title}" model=${result.model} ` +
+        `tokens=${result.usage?.input_tokens ?? '?'}/${result.usage?.output_tokens ?? '?'}` +
+        `${result.repaired ? ' (repaired)' : ''} errors=${result.errors.length} warnings=${result.warnings.length}`
+    );
+    return sendJson(res, 200, { ...result, photo });
+  } catch (e) {
+    photos.discardPending(photo);
+    if (e instanceof ScanError) return sendJson(res, e.status, { error: e.message });
+    throw e;
+  }
+}
+
+function servePhoto(req, res, name) {
+  const file = photos.locate(name);
+  if (!file) return sendJson(res, 404, { error: 'Not found' });
+  const st = statSync(file);
+  res.writeHead(200, {
+    'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream',
+    'Content-Length': st.size,
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  });
+  createReadStream(file).pipe(res);
+}
+
 async function handleApi(req, res, url) {
-  const parts = url.pathname.split('/').filter(Boolean); // ['api','songs',':id']
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', resource, id?]
+
+  if (parts[1] === 'config' && parts.length === 2 && req.method === 'GET') {
+    return sendJson(res, 200, { scan: scanEnabled(), model: scanEnabled() ? MODEL : null });
+  }
+  if (parts[1] === 'scan' && parts.length === 2) {
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
+    return handleScan(req, res);
+  }
+  if (parts[1] === 'photos' && parts.length === 3 && req.method === 'GET') {
+    return servePhoto(req, res, parts[2]);
+  }
   if (parts[1] !== 'songs' || parts.length > 3) return sendJson(res, 404, { error: 'Not found' });
 
   if (parts.length === 2) {
@@ -73,6 +149,7 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST') {
       const { song, error } = validateSong(await readJson(req));
       if (error) return sendJson(res, 400, { error });
+      song.photo = resolvePhoto(song.photo, null);
       return sendJson(res, 201, store.create(song));
     }
     return sendJson(res, 405, { error: 'Method not allowed' });
@@ -88,11 +165,17 @@ async function handleApi(req, res, url) {
   if (req.method === 'PUT') {
     const { song, error } = validateSong(await readJson(req));
     if (error) return sendJson(res, 400, { error });
+    const existing = store.get(id);
+    if (!existing) return sendJson(res, 404, { error: 'Not found' });
+    song.photo = resolvePhoto(song.photo, existing.photo);
     const updated = store.update(id, song);
-    return updated ? sendJson(res, 200, updated) : sendJson(res, 404, { error: 'Not found' });
+    if (existing.photo && existing.photo !== updated.photo) photos.remove(existing.photo);
+    return sendJson(res, 200, updated);
   }
   if (req.method === 'DELETE') {
-    if (!store.remove(id)) return sendJson(res, 404, { error: 'Not found' });
+    const existing = store.get(id);
+    if (!existing || !store.remove(id)) return sendJson(res, 404, { error: 'Not found' });
+    if (existing.photo) photos.remove(existing.photo);
     res.writeHead(204).end();
     return;
   }

@@ -7,3 +7,8 @@ PORT=8484
 # hit it directly on the home LAN). If cloudflared runs inside this same LXC,
 # 127.0.0.1 is tighter.
 HOST=0.0.0.0
+
+# Scanning handwritten pages (optional). Without a key the Scan button is hidden.
+# This file holds a secret: chmod 600 /etc/conf.d/woodshed
+ANTHROPIC_API_KEY=
+# WOODSHED_MODEL=claude-sonnet-5-5   # default: claude-opus-5-5
