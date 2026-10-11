@@ -1,0 +1,34 @@
+#!/sbin/openrc-run
+# OpenRC service for Woodshed.
+# Install:  cp deploy/woodshed.openrc /etc/init.d/woodshed && chmod +x /etc/init.d/woodshed
+#           cp deploy/woodshed.confd  /etc/conf.d/woodshed
+#           rc-update add woodshed default && rc-service woodshed start
+
+name="woodshed"
+description="Woodshed guitar practice notebook"
+
+: ${WOODSHED_DIR:=/opt/woodshed}
+: ${WOODSHED_DATA:=/var/lib/woodshed}
+: ${WOODSHED_USER:=woodshed}
+: ${PORT:=8484}
+: ${HOST:=0.0.0.0}
+
+command="/usr/bin/node"
+command_args="--experimental-sqlite --disable-warning=ExperimentalWarning ${WOODSHED_DIR}/src/server.js"
+command_user="${WOODSHED_USER}:${WOODSHED_USER}"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+directory="${WOODSHED_DIR}"
+output_log="/var/log/${RC_SVCNAME}.log"
+error_log="/var/log/${RC_SVCNAME}.log"
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	export PORT HOST WOODSHED_DATA
+	checkpath -d -o "${WOODSHED_USER}:${WOODSHED_USER}" -m 0750 "${WOODSHED_DATA}"
+	checkpath -f -o "${WOODSHED_USER}:${WOODSHED_USER}" -m 0640 "${output_log}"
+}

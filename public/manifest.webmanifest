@@ -1,0 +1,10 @@
+{
+  "name": "Woodshed",
+  "short_name": "Woodshed",
+  "description": "Guitar practice notebook",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#2a1f17",
+  "theme_color": "#2a1f17",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

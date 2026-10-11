@@ -1,0 +1,11 @@
+services:
+  woodshed:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8484:8484"
+    volumes:
+      - woodshed-data:/data
+
+volumes:
+  woodshed-data:
