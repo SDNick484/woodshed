@@ -1,7 +1,7 @@
 {
   "name": "woodshed",
   "version": "0.1.0",
-  "description": "Self-hosted guitar practice notebook: tab and chord-sheet library with playback",
+  "description": "Self-hosted web app for learning guitar: tab and chord-sheet library with slow-down playback",
   "type": "module",
   "private": true,
   "main": "src/server.js",

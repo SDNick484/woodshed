@@ -1,6 +1,6 @@
 # Woodshed
 
-A self-hosted guitar practice notebook. Keep the tabs and chord sheets you're
+**A self-hosted web app for learning guitar.** Keep the tabs and chord sheets you're
 learning in one place, play them back slowly with a moving cursor, and track
 which songs you're still learning versus comfortable with.
 
