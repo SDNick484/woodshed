@@ -1,6 +1,8 @@
 // Woodshed front end: hash-routed vanilla JS, no build step.
 import * as alphaTab from '/vendor/alphatab/alphaTab.mjs';
 import { texErrors, barWarnings } from '/tabcheck.js';
+import { fretboardView, songChordStrip } from '/fretpage.js';
+import { transposeChordName, spellingForTranspose } from '/chords.js';
 
 const view = document.getElementById('view');
 const STATUSES = ['learning', 'practicing', 'comfortable'];
@@ -111,7 +113,15 @@ function renderTab(el, tex, { player = false, profile = 'Tab', onError, onRender
 function renderChordPro(el, text, semitones = 0) {
   const CSJ = window.ChordSheetJS;
   let song = new CSJ.ChordProParser().parse(text);
-  if (semitones) song = song.transpose(semitones);
+  if (semitones) {
+    // Respell for the new key (Ab not G#, Fm not E#m) instead of ChordSheetJS's fixed accidental.
+    const flats = spellingForTranspose(song.key ?? song.getChords()[0], semitones);
+    song = song.mapItems((item) =>
+      item instanceof CSJ.ChordLyricsPair && item.chords
+        ? item.set({ chords: transposeChordName(item.chords, semitones, flats), chordObj: null })
+        : item
+    );
+  }
   el.innerHTML = new CSJ.HtmlDivFormatter().format(song);
   return song.getChords();
 }
@@ -388,7 +398,7 @@ async function songView(id) {
       try {
         const chords = renderChordPro(sheet, song.body, shift);
         chips.hidden = !chords.length;
-        chips.innerHTML = chords.map((c) => `<span class="chip">${esc(c)}</span>`).join('');
+        chips.innerHTML = songChordStrip(chords);
         showErr('');
       } catch (e) {
         showErr(e.message);
@@ -795,6 +805,7 @@ async function route() {
     if (hash === '/') await libraryView();
     else if (hash === '/new') await editView(null);
     else if (hash === '/scan') await scanView();
+    else if (hash === '/fretboard' || hash.startsWith('/fretboard/')) fretboardView(view, hash.slice('/fretboard'.length));
     else if (hash === '/scan/review') await scanReviewView();
     else if ((m = hash.match(/^\/song\/(\d+)$/))) await songView(Number(m[1]));
     else if ((m = hash.match(/^\/song\/(\d+)\/edit$/))) await editView(Number(m[1]));

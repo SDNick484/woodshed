@@ -20,6 +20,16 @@ which songs you're still learning versus comfortable with.
   and a **power chord helper**: pick a root string and fret, and it inserts the shape
   (e.g. A string, fret 5 → `(5.5 7.4 7.3).4` = D5).
 - **Scan your handwritten pages** (see below): photo in, editable tab or chord sheet out.
+- **Fretboard**:
+  - *Chords*: 30 beginner chords as diagrams, plus any chord you type (F#m, Bb7, Dsus4…).
+    The full-neck view labels each dot by finger, note name or interval (R, 3, 5, b7),
+    shows other places to play it (open, E-shape and A-shape barres), and strums it so
+    you can check your ear.
+  - *Power chords*: pick a root and a string (or tap the neck), see the shape and where
+    else the same chord lives, and copy it as alphaTex.
+  - *Find the notes*: every G on the neck, or a quiz ("fret 7 on the A string?").
+- **Chord diagrams on song pages** for every chord in a chord sheet. They follow the
+  transpose buttons, spelled for the new key (Ab, not G#).
 - Works on a phone (installable as a home-screen app) and on a laptop.
 
 Three original practice pieces are seeded on first run so the library isn't empty.
@@ -79,7 +89,13 @@ src/scan.js     Claude prompt, tool schema, validate-and-repair loop
 src/validate.js Server-side parse checks for alphaTex and ChordPro
 src/photos.js   Photo storage (pending uploads → saved with a song)
 src/seed.js     First-run practice pieces
-public/         index.html, app.js, tabcheck.js (shared checks), style.css, icon, manifest
+public/         index.html, app.js, style.css, icon, manifest
+public/chords.js     Chord theory: name parsing, open/barre/power shapes, transposing
+public/fretboard.js  SVG neck and chord-box drawing
+public/fretpage.js   Fretboard page (chords, power chords, notes quiz)
+public/pluck.js      Plucked-string strum sound (Karplus-Strong, Web Audio)
+public/tabcheck.js   alphaTex checks shared by the editor and the server
+test/           node --test suite: every chord shape is checked against music theory
 deploy/         OpenRC service + conf.d for an Alpine LXC
 ```
 
@@ -105,6 +121,10 @@ Requires Node 22.5 or newer.
 npm install
 npm run dev          # http://localhost:8484, restarts on file changes
 ```
+
+Run the tests with `npm test`. They verify every chord fingering
+(about 200 shapes) plays the right notes with the root in the bass, plus transposed
+spellings.
 
 Environment: `PORT` (8484), `HOST` (0.0.0.0), `WOODSHED_DATA` (./data),
 `ANTHROPIC_API_KEY` (enables scanning), `WOODSHED_MODEL` (claude-opus-5-5).
@@ -169,8 +189,8 @@ docker compose up -d --build     # data in the woodshed-data volume
 - [x] **Scan in handwritten tabs**: photo → Claude vision → alphaTex/ChordPro draft,
       shown side by side with the photo for correction before saving.
 - [ ] Multi-page scans (several photos → one song).
-- [ ] **Fretboard visualizer**: chord boxes (svguitar) and a full-neck power-chord explorer
-      with note-name / interval labels.
+- [x] **Fretboard visualizer**: chord diagrams, full-neck views with finger/note/interval
+      labels, power-chord explorer, note-finding quiz.
 - [ ] **Chord-change trainer**: one-minute changes per chord pair, with a score history.
 - [ ] **Practice log**: BPM per song over time.
 - [ ] Import chords-over-words text (ChordSheetJS `ChordsOverWordsParser`).

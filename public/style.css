@@ -230,3 +230,98 @@ label { display: block; font-size: .85rem; color: var(--cream-dim); margin-botto
   .editor.reviewing > .scan-review { order: -2; }
   .editor.reviewing > .preview-pane { order: -1; }
 }
+
+/* ---------- fretboard drawings ---------- */
+.neck { display: block; max-width: none; height: auto; font-family: var(--sans); }
+.fb-wood { fill: #3b2a1d; }
+.fb-inlay { fill: #6b5340; }
+.fb-fret { stroke: #b9b2a6; stroke-width: 2; }
+.fb-nut { fill: var(--cream); }
+.fb-string { stroke: #d9cfbd; }
+.fb-strlabel { fill: var(--wood-400); font-size: 12px; font-weight: 600; }
+.fb-fretnum { fill: var(--wood-400); font-size: 11px; }
+.fb-fretnum.marked { fill: var(--cream-dim); font-weight: 700; }
+.fb-muted { fill: var(--cream-dim); font-size: 16px; font-weight: 700; }
+.fb-barre { fill: var(--cream); opacity: .9; }
+.fb-dot circle { fill: var(--cream); stroke: var(--wood-900); stroke-width: 1.5; }
+.fb-dot text { fill: var(--wood-900); font-size: 11px; font-weight: 700; pointer-events: none; }
+.fb-dot.root circle { fill: var(--accent); }
+.fb-dot.open circle { fill: var(--wood-900); stroke: var(--cream); stroke-width: 2; }
+.fb-dot.open text { fill: var(--cream); }
+.fb-dot.open.root circle { stroke: var(--accent); }
+.fb-dot.open.root text { fill: var(--accent-hi); }
+.fb-dot.ghost { opacity: .35; }
+.fb-dot.hint circle { fill: transparent; stroke: var(--cream-dim); stroke-dasharray: 3 2; }
+.fb-dot.hint text { fill: var(--cream-dim); }
+.fb-hit { fill: transparent; cursor: pointer; }
+.fb-hit:hover { fill: rgba(246, 240, 228, .06); }
+.neck-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 10px 0; border-radius: var(--radius); background: var(--wood-800); border: 1px solid var(--wood-700); }
+
+.chord-box { display: block; font-family: var(--sans); }
+.cb-fret { stroke: var(--wood-400); stroke-width: 1.2; }
+.cb-nut { stroke: var(--cream); stroke-width: 4; }
+.cb-string { stroke: var(--cream-dim); stroke-width: 1.2; }
+.cb-base { fill: var(--cream-dim); font-size: 10px; font-weight: 700; }
+.cb-mark { fill: var(--cream-dim); font-size: 13px; font-weight: 700; }
+.cb-open { fill: none; stroke: var(--cream-dim); stroke-width: 1.5; }
+.cb-barre { fill: var(--cream); }
+.cb-dot { fill: var(--cream); }
+.cb-dot.root { fill: var(--accent); }
+.cb-finger { fill: var(--wood-900); font-size: 10px; font-weight: 700; }
+
+/* ---------- fretboard page ---------- */
+.fb-tabs { margin-bottom: 12px; }
+.fb-tabs .seg { margin-bottom: 0; }
+.fb-panel { background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); padding: 14px; margin-bottom: 20px; scroll-margin-top: 76px; }
+.fb-panel > label { margin-top: 10px; }
+.fb-panel .neck-scroll { background: var(--wood-900); }
+.fb-chord-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.fb-chord-name { font-size: 2rem; font-weight: 800; line-height: 1; color: var(--accent-hi); font-family: var(--mono); }
+.fb-chord-sub { color: var(--cream-dim); margin-top: 4px; }
+.fb-search { display: flex; gap: 6px; flex: 0 1 300px; }
+.fb-search input { min-width: 0; }
+.fb-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.fb-toolbar .seg { margin-bottom: 0; }
+.fb-notes-line { margin-top: 10px; color: var(--cream-dim); }
+.fb-notes-line b { color: var(--cream); font-family: var(--mono); }
+.fb-notes-line .muted { color: var(--wood-400); }
+.fb-alt-title { margin: 14px 0 6px; color: var(--cream-dim); font-size: .9rem; }
+.fb-h2 { font-size: 1rem; margin: 18px 0 8px; color: var(--cream-dim); text-transform: uppercase; letter-spacing: .06em; }
+.box-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.box-grid.small { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.box-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px;
+  background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius);
+  color: var(--cream); cursor: pointer; text-decoration: none; font: inherit;
+}
+.box-card:hover { border-color: var(--wood-600); }
+.box-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.box-card b { font-family: var(--mono); font-size: 1.05rem; color: var(--accent-hi); }
+.box-card span { font-size: .8rem; color: var(--cream-dim); }
+.box-card.mini { padding: 6px 2px 4px; }
+.box-card.mini b { font-size: .95rem; }
+.note-picker { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+.note-picker button { min-height: 40px; background: var(--wood-700); border: 1px solid var(--wood-600); border-radius: 8px; font-family: var(--mono); font-weight: 700; cursor: pointer; }
+.note-picker button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--wood-900); }
+.note-picker button.right { background: var(--comfortable); border-color: var(--comfortable); color: var(--wood-900); }
+.note-picker button.wrong { background: var(--danger); border-color: var(--danger); color: var(--cream); }
+.note-picker button[hidden] { display: none; }
+@media (min-width: 700px) { .note-picker { grid-template-columns: repeat(12, 1fr); } }
+.fb-readout { margin-top: 10px; display: grid; gap: 8px; }
+.fb-tex { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fb-tex code { font-family: var(--mono); background: var(--wood-900); padding: 8px 10px; border-radius: 8px; color: var(--accent-hi); }
+.fb-quiz-q { font-size: 1.15rem; font-weight: 600; margin: 4px 0 10px; }
+.fb-quiz-score { color: var(--cream-dim); min-height: 1.4em; margin: 0 0 8px; }
+label.check { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--cream-dim); font-size: .9rem; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* chord diagrams on song pages */
+.chords-used { gap: 8px; }
+.chords-used .box-card { flex: 0 0 auto; }
+
+@media (max-width: 560px) {
+  .top-actions .lbl { display: none; }
+  .top-actions .btn { min-width: 42px; }
+  .fb-chord-name { font-size: 1.6rem; }
+  .fb-search { flex-basis: 100%; }
+}
