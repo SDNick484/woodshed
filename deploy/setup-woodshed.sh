@@ -1,0 +1,189 @@
+#!/bin/sh
+# Installs or updates Woodshed on an Alpine LXC (written for CT 210 on pve).
+#
+# First install, or update to the latest main (same command both times):
+#   wget -qO- https://raw.githubusercontent.com/SDNick484/woodshed/main/deploy/setup-woodshed.sh | sh
+#
+# Optional settings, passed as environment variables:
+#   ANTHROPIC_API_KEY=sk-ant-...   enables photo scanning (saved to /etc/conf.d/woodshed)
+#   WOODSHED_PORT=8484             port to listen on (first install only; later edit conf.d)
+#   WOODSHED_REF=main              branch or tag to deploy
+#   e.g.  wget -qO- .../setup-woodshed.sh | ANTHROPIC_API_KEY=sk-ant-... sh
+#
+# Safe to re-run: keeps your database, photos and /etc/conf.d/woodshed.
+# Tip: take a Proxmox snapshot of the container first (pct snapshot 210 pre-woodshed).
+set -eu
+
+REPO_URL="https://github.com/SDNick484/woodshed.git"
+REF="${WOODSHED_REF:-main}"
+APP_DIR=/opt/woodshed
+DATA_DIR=/var/lib/woodshed
+CONF=/etc/conf.d/woodshed
+INIT=/etc/init.d/woodshed
+SVC_USER=woodshed
+NODE_MIN_MAJOR=22
+NODE_MIN_MINOR=5
+
+say()  { printf '\033[1;33m==>\033[0m %s\n' "$*"; }
+ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$*"; }
+die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# When piped into sh, the script itself is on stdin, so every command that
+# might read stdin gets </dev/null.
+
+# ---------------------------------------------------------------- preflight
+[ "$(id -u)" -eq 0 ] || die "run as root (inside the container: pct enter 210)"
+[ -f /etc/alpine-release ] || die "this script is for Alpine Linux"
+command -v rc-service >/dev/null 2>&1 || die "OpenRC not found"
+case "${ANTHROPIC_API_KEY:-}" in
+  *[!A-Za-z0-9_-]*) die "ANTHROPIC_API_KEY contains unexpected characters" ;;
+esac
+case "${WOODSHED_PORT:-8484}" in
+  ''|*[!0-9]*) die "WOODSHED_PORT must be a number" ;;
+esac
+say "Alpine $(cat /etc/alpine-release) on $(hostname)"
+
+# ---------------------------------------------------------------- packages
+say "Installing packages"
+apk add --no-cache git nodejs npm >/dev/null </dev/null
+ok "git $(git --version | awk '{print $3}'), npm $(npm -v)"
+
+# node:sqlite needs Node 22.5+. Don't swap the system Node package here: other
+# apps in this container may depend on it.
+NODE_VER=$(node -p 'process.versions.node')
+NODE_MAJOR=${NODE_VER%%.*}
+NODE_REST=${NODE_VER#*.}
+NODE_MINOR=${NODE_REST%%.*}
+if [ "$NODE_MAJOR" -lt "$NODE_MIN_MAJOR" ] ||
+   { [ "$NODE_MAJOR" -eq "$NODE_MIN_MAJOR" ] && [ "$NODE_MINOR" -lt "$NODE_MIN_MINOR" ]; }; then
+  die "Node $NODE_VER is too old (need $NODE_MIN_MAJOR.$NODE_MIN_MINOR+). Alpine 3.21+ ships Node 22.
+  Upgrade the container's Alpine release, or install 'nodejs-current' if nothing
+  else here needs the current Node package, then re-run this script."
+fi
+ok "node $NODE_VER"
+
+# ---------------------------------------------------------------- service user
+if ! grep -q "^$SVC_USER:" /etc/group; then
+  addgroup -S "$SVC_USER"
+fi
+if ! id "$SVC_USER" >/dev/null 2>&1; then
+  adduser -S -D -H -h "$DATA_DIR" -s /sbin/nologin -G "$SVC_USER" "$SVC_USER"
+  ok "created user $SVC_USER"
+else
+  ok "user $SVC_USER exists"
+fi
+
+# ---------------------------------------------------------------- code
+if [ -d "$APP_DIR/.git" ]; then
+  say "Updating $APP_DIR to $REF"
+  OLD_REV=$(git -C "$APP_DIR" rev-parse --short HEAD)
+  if ! git -C "$APP_DIR" diff --quiet || ! git -C "$APP_DIR" diff --cached --quiet; then
+    die "$APP_DIR has local edits; commit or 'git -C $APP_DIR stash' them, then re-run"
+  fi
+  git -C "$APP_DIR" fetch --quiet origin "$REF" </dev/null
+  # FETCH_HEAD works for branches and tags alike; the clean check above means nothing is lost.
+  git -C "$APP_DIR" reset --quiet --hard FETCH_HEAD
+  NEW_REV=$(git -C "$APP_DIR" rev-parse --short HEAD)
+  if [ "$OLD_REV" = "$NEW_REV" ]; then ok "already at $NEW_REV"; else ok "$OLD_REV → $NEW_REV"; fi
+elif [ -e "$APP_DIR" ]; then
+  die "$APP_DIR exists but isn't a git checkout; move it aside and re-run"
+else
+  say "Cloning $REPO_URL into $APP_DIR"
+  git clone --quiet --branch "$REF" "$REPO_URL" "$APP_DIR" </dev/null
+  ok "at $(git -C "$APP_DIR" rev-parse --short HEAD)"
+fi
+
+say "Installing Node dependencies"
+(cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund --loglevel=error >/dev/null </dev/null)
+ok "node_modules ready"
+
+say "Running self-tests"
+if (cd "$APP_DIR" && node --test test/*.test.js >/tmp/woodshed-test.log 2>&1 </dev/null); then
+  ok "$(sed -n 's/^# pass //p' /tmp/woodshed-test.log) tests passed"
+  rm -f /tmp/woodshed-test.log
+else
+  die "self-tests failed; see /tmp/woodshed-test.log"
+fi
+
+# ---------------------------------------------------------------- config
+say "Configuring the service"
+install -m 0755 "$APP_DIR/deploy/woodshed.openrc" "$INIT"
+ok "installed $INIT"
+
+if [ ! -f "$CONF" ]; then
+  install -m 0600 "$APP_DIR/deploy/woodshed.confd" "$CONF"
+  sed -i "s/^PORT=.*/PORT=${WOODSHED_PORT:-8484}/" "$CONF"
+  ok "created $CONF"
+else
+  ok "keeping existing $CONF"
+fi
+chown root:root "$CONF"
+chmod 0600 "$CONF" # holds the API key
+
+if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+  if grep -q '^ANTHROPIC_API_KEY=' "$CONF"; then
+    sed -i "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY|" "$CONF"
+  else
+    printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" >>"$CONF"
+  fi
+  ok "saved API key to $CONF (scanning enabled)"
+fi
+
+PORT=$(sed -n 's/^PORT=//p' "$CONF" | tail -n1)
+PORT=${PORT:-8484}
+
+install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA_DIR"
+ok "data in $DATA_DIR"
+
+# ---------------------------------------------------------------- port check
+port_in_use() {
+  # busybox netstat lists docker-proxy too, which catches published container ports.
+  netstat -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"
+}
+if ! rc-service woodshed status >/dev/null 2>&1 && port_in_use "$PORT"; then
+  die "port $PORT is already in use in this container:
+$(netstat -ltnp 2>/dev/null | grep -E "[:.]${PORT}[[:space:]]" || true)
+  Pick another: edit PORT in $CONF (or set WOODSHED_PORT on first install) and re-run."
+fi
+
+# ---------------------------------------------------------------- start
+say "Starting woodshed"
+rc-update add woodshed default >/dev/null 2>&1 || true
+rc-service woodshed restart >/dev/null 2>&1 </dev/null || rc-service woodshed start </dev/null
+
+i=0
+until wget -qO- "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; do
+  i=$((i + 1))
+  if [ "$i" -ge 15 ]; then
+    tail -n 20 /var/log/woodshed.log 2>/dev/null || true
+    die "woodshed didn't answer on port $PORT; log above (/var/log/woodshed.log)"
+  fi
+  sleep 1
+done
+ok "healthy on port $PORT"
+
+SCAN=$(wget -qO- "http://127.0.0.1:$PORT/api/config" 2>/dev/null || true)
+IP=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
+
+# ---------------------------------------------------------------- summary
+cat <<EOF
+
+Woodshed is running.
+  Local:   http://${IP:-<container-ip>}:$PORT
+  Logs:    /var/log/woodshed.log
+  Data:    $DATA_DIR  (woodshed.db + photos/)
+  Config:  $CONF
+EOF
+case "$SCAN" in
+  *'"scan":true'*) echo "  Scan:    enabled" ;;
+  *) echo "  Scan:    off (re-run with ANTHROPIC_API_KEY=sk-ant-... to enable)" ;;
+esac
+cat <<EOF
+
+Next, in the Cloudflare dashboard (Zero Trust):
+  1. Tunnel → Public hostname: guitar.nickandrade.com → http://${IP:-<container-ip>}:$PORT
+  2. Access → Applications: self-hosted app for guitar.nickandrade.com,
+     Allow policy for your email (Woodshed has no login of its own).
+
+To update later, run this same command again.
+EOF

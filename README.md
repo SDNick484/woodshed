@@ -135,21 +135,18 @@ ANTHROPIC_API_KEY=sk-ant-... npm run dev
 
 ## Deploy: Alpine LXC on Proxmox + Cloudflare (guitar.nickandrade.com)
 
-1. **Install on the LXC**
+1. **Install on the LXC** (CT 210): from a root shell inside it (`pct enter 210`):
 
    ```sh
-   apk add nodejs npm git
-   adduser -S -D -H -s /sbin/nologin woodshed
-   git clone https://github.com/<you>/woodshed.git /opt/woodshed
-   cd /opt/woodshed && npm ci --omit=dev
-   cp deploy/woodshed.openrc /etc/init.d/woodshed && chmod +x /etc/init.d/woodshed
-   cp deploy/woodshed.confd  /etc/conf.d/woodshed
-   chmod 600 /etc/conf.d/woodshed          # it will hold your API key
-   vi /etc/conf.d/woodshed                 # set ANTHROPIC_API_KEY to enable scanning
-   rc-update add woodshed default
-   rc-service woodshed start
-   wget -qO- http://127.0.0.1:8484/healthz      # {"ok":true}
+   wget -qO- https://raw.githubusercontent.com/SDNick484/woodshed/main/deploy/setup-woodshed.sh \
+     | ANTHROPIC_API_KEY=sk-ant-... sh        # key optional; enables photo scanning
    ```
+
+   [`deploy/setup-woodshed.sh`](deploy/setup-woodshed.sh) installs git/Node from apk
+   (needs Node 22.5+, i.e. Alpine 3.21+; it won't replace a system Node other apps use),
+   creates a `woodshed` system user, clones to `/opt/woodshed`, runs the self-tests,
+   installs the OpenRC service and `/etc/conf.d/woodshed` (mode 600), checks the port is
+   free, starts it, and waits for `/healthz`. Set `WOODSHED_PORT` if 8484 is taken.
 
    Data lives in `/var/lib/woodshed/` (`woodshed.db` plus `photos/`); logs in
    `/var/log/woodshed.log`, including one line per scan with its token usage.
@@ -162,11 +159,9 @@ ANTHROPIC_API_KEY=sk-ant-... npm run dev
    `guitar.nickandrade.com` with an Allow policy for your email. The app has no
    login of its own, so Access is what keeps it private.
 
-4. **Update later**
-
-   ```sh
-   cd /opt/woodshed && git pull && npm ci --omit=dev && rc-service woodshed restart
-   ```
+4. **Update later**: run the same `wget … | sh` command again. It keeps your database,
+   photos and config, refuses to overwrite local edits in `/opt/woodshed`, and restarts
+   the service.
 
 ### Backups
 

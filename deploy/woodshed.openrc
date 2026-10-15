@@ -7,11 +7,11 @@
 name="woodshed"
 description="Woodshed guitar practice notebook"
 
-: ${WOODSHED_DIR:=/opt/woodshed}
-: ${WOODSHED_DATA:=/var/lib/woodshed}
-: ${WOODSHED_USER:=woodshed}
-: ${PORT:=8484}
-: ${HOST:=0.0.0.0}
+: "${WOODSHED_DIR:=/opt/woodshed}"
+: "${WOODSHED_DATA:=/var/lib/woodshed}"
+: "${WOODSHED_USER:=woodshed}"
+: "${PORT:=8484}"
+: "${HOST:=0.0.0.0}"
 
 command="/usr/bin/node"
 command_args="--experimental-sqlite --disable-warning=ExperimentalWarning ${WOODSHED_DIR}/src/server.js"
