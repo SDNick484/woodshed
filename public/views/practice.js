@@ -25,6 +25,7 @@ import {
   totalMinutes,
   pairSuggestions,
   lastBest,
+  pairDiagrams,
   songGroups,
   exerciseBpm,
   reviewInitial,
@@ -374,7 +375,7 @@ async function routineView(view) {
     paintMetro();
     paintTest(Date.now());
     paintRows();
-    paintLast();
+    paintPair();
   }
 
   /** After a change test: back to idle, and ask for the count. */
@@ -443,6 +444,7 @@ async function routineView(view) {
         <span aria-hidden="true">↔</span>
         <input type="text" data-f="b" aria-label="Chord B" placeholder="C" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(t?.chord_b ?? pairText.b)}">
       </div>
+      <div class="pr-diagrams"></div>
       <p class="pr-last" aria-live="polite"></p>
       <div class="pr-test"></div>
       <div class="pr-count">
@@ -475,10 +477,12 @@ async function routineView(view) {
 
   const pairInputs = () => [body.querySelector('[data-f=a]')?.value.trim() ?? '', body.querySelector('[data-f=b]')?.value.trim() ?? ''];
 
-  function paintLast() {
+  /** The chord boxes and the "Last time" line for the pair typed in. */
+  function paintPair() {
     const out = body.querySelector('.pr-last');
     if (!out) return;
     const [a, b] = pairInputs();
+    body.querySelector('.pr-diagrams').innerHTML = pairDiagrams(a, b);
     if (!a || !b) {
       out.textContent = '';
       return;
@@ -678,7 +682,7 @@ async function routineView(view) {
         input.value = '';
         input.closest('.pr-count').classList.remove('ask');
         paintRows();
-        paintLast();
+        paintPair();
         announce(`${pair[0]} to ${pair[1]}: ${count} added`);
         break;
       }
@@ -709,14 +713,14 @@ async function routineView(view) {
       pairText.a = body.querySelector('[data-f=a]').value = sug.chord_a;
       pairText.b = body.querySelector('[data-f=b]').value = sug.chord_b;
       pairError('');
-      paintLast();
+      paintPair();
       return;
     }
     if (b.dataset.removeRow !== undefined) {
       practice.changes.splice(Number(b.dataset.removeRow), 1);
       save();
       paintRows();
-      paintLast();
+      paintPair();
     }
   });
 
@@ -732,7 +736,7 @@ async function routineView(view) {
       writeJson(storage, STRUM_KEY, strum);
     } else if (t.dataset.f === 'a' || t.dataset.f === 'b') {
       pairText[t.dataset.f] = t.value;
-      paintLast();
+      paintPair();
     }
   });
 

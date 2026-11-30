@@ -8,7 +8,8 @@
 // Everything in it is plain JSON, so a reload or a locked phone picks up where it was.
 import { createRun, start, tick, view, minutesPracticed } from './routine.js';
 import { pairKey, BLOCK_KINDS, STATUS_ORDER } from './model.js';
-import { parseChord } from './chords.js';
+import { parseChord, shapesFor } from './chords.js';
+import { chordBoxSvg } from './fretboard.js';
 
 export const RUN_KEY = 'woodshed.routine';
 export const STRUM_KEY = 'woodshed.strum';
@@ -135,6 +136,25 @@ export function songPairs(chords) {
     out.push([a, b]);
   }
   return out;
+}
+
+const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/**
+ * Chord boxes for the pair typed in the chord-changes block: one <figure> per chord
+ * Woodshed knows, in its first (most beginner-friendly) shape. Unknown or blank chords
+ * are left out, so a half-typed pair shows what it can.
+ */
+export function pairDiagrams(a, b) {
+  return [a, b]
+    .map((text) => {
+      const name = String(text ?? '').trim();
+      const chord = name && parseChord(name);
+      const shape = chord && shapesFor(chord)[0];
+      if (!shape) return '';
+      return `<figure><figcaption>${escHtml(name)}</figcaption>${chordBoxSvg(shape, { title: name, rootPc: chord.pc, size: 0.8 })}</figure>`;
+    })
+    .join('');
 }
 
 /** The best count on the most recent day this pair (either order) was logged, from /api/progress pairs. */
