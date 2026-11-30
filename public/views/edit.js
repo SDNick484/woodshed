@@ -11,7 +11,7 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 const OPEN_STRING_PITCH = { 6: 4, 5: 9, 4: 2 }; // E, A, D as indices into NOTE_NAMES
 
 const TEMPLATES = {
-  alphatex: `\\title "New riff"
+  tab: `\\title "New riff"
 \\tempo 80
 \\track "Guitar"
 \\staff {tabs}
@@ -19,7 +19,7 @@ const TEMPLATES = {
 0.6.4 3.6.4 5.6.4 3.6.4 |
 (3.6 5.5 5.4).2 (5.6 7.5 7.4).2
 `,
-  chordpro: `{title: New song}
+  sheet: `{title: New song}
 {key: G}
 
 {start_of_verse}
@@ -38,8 +38,9 @@ function powerChordName(rootString, fret) {
  * @param {HTMLElement} view
  * @param {number|null} id   existing song, or null for a new one
  * @param {object} [scan]    result from /api/scan: { draft, photo, uncertain, warnings, errors, repaired }
+ * @param {{ part?: 'tab'|'sheet' }} [opts]  which part to open on
  */
-export async function editView(view, id, scan = null) {
+export async function editView(view, id, scan = null, { part: startPart } = {}) {
   view.className = 'wide';
   const [loaded, tags] = await Promise.all([
     id ? api(`/songs/${id}`) : null,
@@ -50,8 +51,10 @@ export async function editView(view, id, scan = null) {
     ? loaded
     : scan
       ? { ...scan.draft, photo: scan.photo }
-      : { title: '', artist: '', format: 'alphatex', body: '', bpm: 80, status: 'queued', notes: '' };
-  const hasBody = Boolean(song.body?.trim());
+      : { title: '', artist: '', tab: '', sheet: '', bpm: 80, status: 'queued', notes: '' };
+  const hasMusic = Boolean(song.tab?.trim() || song.sheet?.trim());
+  // Open on the part asked for, else the tab if it has text, else the chord sheet if it has text.
+  let part = startPart ?? (song.tab?.trim() ? 'tab' : song.sheet?.trim() ? 'sheet' : 'tab');
   document.title = `${id ? 'Edit' : scan ? 'Review scan' : 'New'} · Woodshed`;
 
   const reviewItems = scan ? [...scan.errors, ...scan.uncertain] : [];
@@ -69,7 +72,7 @@ export async function editView(view, id, scan = null) {
     <section class="editor${scan ? ' reviewing' : ''}">
       ${review}
       <form id="form" novalidate>
-        ${song.photo && !id ? `<input type="hidden" name="photo" value="${esc(song.photo)}">` : ''}
+        ${scan?.photo ? `<input type="hidden" name="${part}_photo" value="${esc(scan.photo)}">` : ''}
         <div class="fields">
           <div class="full"><label for="title">Title</label><input type="text" id="title" name="title" required value="${esc(song.title)}"></div>
           <div><label for="artist">Artist</label><input type="text" id="artist" name="artist" value="${esc(song.artist)}"></div>
@@ -92,17 +95,17 @@ export async function editView(view, id, scan = null) {
           <div class="full"><label for="tab_url">Tab link</label>
             <input type="text" id="tab_url" name="tab_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.songsterr.com/a/wsa/…-tab-s123" value="${esc(song.tab_url ?? '')}">
             <p class="hint" id="tab-hint"></p></div>
-          <details class="sheet-box" id="sheet-box"${hasBody ? ' open' : ''}>
-            <summary>Tab or chord sheet</summary>
+          <details class="sheet-box" id="sheet-box"${hasMusic ? ' open' : ''}>
+            <summary>Tab and chord sheet</summary>
             <div class="fields">
-              <div><label for="format">Format</label>
-                <select id="format" name="format">
-                  <option value="alphatex"${song.format === 'alphatex' ? ' selected' : ''}>Tab (alphaTex)</option>
-                  <option value="chordpro"${song.format === 'chordpro' ? ' selected' : ''}>Chord sheet (ChordPro)</option>
-                </select></div>
+              <div class="part-switch" role="group" aria-label="Edit">
+                <button type="button" class="btn" data-edit-part="tab">Tab</button>
+                <button type="button" class="btn" data-edit-part="sheet">Chords</button>
+              </div>
               <div id="template-slot" style="align-self:end"><button type="button" class="btn" id="use-template">Start from a template</button></div>
               <div class="full" id="helper-slot"></div>
-              <div class="full"><label for="body">Music</label><textarea class="body" id="body" name="body" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(song.body ?? '')}</textarea></div>
+              <div class="full" data-part-field="tab"><label for="tab">Tab (alphaTex)</label><textarea class="body" id="tab" name="tab" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(song.tab ?? '')}</textarea></div>
+              <div class="full" data-part-field="sheet"><label for="sheet">Chord sheet (ChordPro)</label><textarea class="body" id="sheet" name="sheet" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(song.sheet ?? '')}</textarea></div>
               <div class="full" id="cheat-slot"></div>
             </div>
           </details>
@@ -119,7 +122,7 @@ export async function editView(view, id, scan = null) {
         </div>
       </form>
       <div class="preview-pane">
-        ${photoBox(song.photo, { open: Boolean(scan) })}
+        <div id="photo-slot"></div>
         <label>Preview</label>
         <div class="render-error" id="err" hidden></div>
         <div class="render-warn" id="warn" hidden></div>
@@ -129,8 +132,8 @@ export async function editView(view, id, scan = null) {
   view.replaceChildren(el);
 
   const form = el.querySelector('#form');
-  const body = el.querySelector('#body');
-  const format = el.querySelector('#format');
+  const areas = { tab: el.querySelector('#tab'), sheet: el.querySelector('#sheet') };
+  let body = areas[part]; // the textarea of the part being edited
   const preview = el.querySelector('#preview');
   const err = el.querySelector('#err');
   const showErr = (m) => {
@@ -214,7 +217,7 @@ export async function editView(view, id, scan = null) {
   const useTemplate = el.querySelector('#use-template');
   const refresh = () => {
     useTemplate.hidden = Boolean(body.value.trim());
-    // A song can have no tab or chord sheet: the format is ignored and there is nothing to preview.
+    // A part can be empty: there is nothing to preview.
     if (!body.value.trim()) {
       at?.destroy();
       at = null;
@@ -224,7 +227,7 @@ export async function editView(view, id, scan = null) {
       showWarnings([]);
       return;
     }
-    if (format.value === 'alphatex') {
+    if (part === 'tab') {
       preview.className = '';
       if (!at) {
         preview.innerHTML = '';
@@ -253,19 +256,19 @@ export async function editView(view, id, scan = null) {
       }
     }
   };
-  body.addEventListener('input', debounce(refresh, 400));
+  for (const a of Object.values(areas)) a.addEventListener('input', debounce(refresh, 400));
   useTemplate.addEventListener('click', () => {
-    body.value = TEMPLATES[format.value];
+    body.value = TEMPLATES[part];
     dirty = true;
     refresh();
     body.focus();
   });
 
-  // --- format-specific helper + cheat sheet
+  // --- part-specific helper + cheat sheet
   const paintHelpers = () => {
     const helperSlot = el.querySelector('#helper-slot');
     const cheatSlot = el.querySelector('#cheat-slot');
-    if (format.value === 'alphatex') {
+    if (part === 'tab') {
       helperSlot.innerHTML = `
         <div class="helper">
           <div class="title">Power chord helper: pick the root, then insert at the cursor</div>
@@ -327,12 +330,27 @@ r.4            → quarter rest
     }
   };
 
-  format.addEventListener('change', () => {
-    const other = format.value === 'alphatex' ? 'chordpro' : 'alphatex';
-    if (body.value === TEMPLATES[other]) body.value = TEMPLATES[format.value];
+  // --- Tab / Chords switch: both textareas are always submitted; one is shown.
+  const photoSlot = el.querySelector('#photo-slot');
+  const showPart = (next) => {
+    part = next;
+    body = areas[part];
+    el.querySelectorAll('[data-edit-part]').forEach((b) => {
+      const on = b.dataset.editPart === part;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    el.querySelectorAll('[data-part-field]').forEach((f) => (f.hidden = f.dataset.partField !== part));
+    // A photo just scanned is still pending; show it from the scan until it is saved.
+    photoSlot.innerHTML = photoBox(song[`${part}_photo`], { open: Boolean(scan) });
     paintHelpers();
     refresh();
-  });
+  };
+  el.querySelectorAll('[data-edit-part]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.editPart !== part) showPart(b.dataset.editPart);
+    })
+  );
 
   // --- save / delete
   form.addEventListener('submit', async (e) => {
@@ -370,7 +388,6 @@ r.4            → quarter rest
     location.hash = '#/';
   });
 
-  paintHelpers();
-  refresh();
+  showPart(part);
   if (!id && !scan) el.querySelector('#title').focus({ preventScroll: true });
 }
