@@ -1,15 +1,18 @@
 # Woodshed
 
-**A self-hosted web app for learning guitar.** Keep the tabs and chord sheets you're
-learning in one place, play them back slowly with a moving cursor, and track
-which songs you're still learning versus comfortable with.
+**A self-hosted web app for learning guitar.** Keep the songs you want to learn, the
+tabs and chord sheets you're learning, and where each one stands in one place, and
+play them back slowly with a moving cursor.
 
 > *Woodshedding*: musician slang for going off alone to practice until you've
 > got it down.
 
 ## Features
 
-- **Song library** with search and a status per song: learning → practicing → comfortable.
+- **Song library** with search and a status per song: Queued, Bring to lesson, Learning,
+  Playable or Mastered. A song can be just a title on the queue; the tab or chord sheet
+  is optional. Songs also carry tracks and styles (free-text tags, filterable), the
+  chords they use, and an `https://` link to a tab elsewhere.
 - **Tabs in [alphaTex](https://alphatab.net/docs/alphatex/introduction)**, rendered by
   [alphaTab](https://alphatab.net) with playback, a moving cursor, speed control
   (25–125%), metronome, count-in and loop. Tab-only by default; one tap adds standard notation.
@@ -32,7 +35,8 @@ which songs you're still learning versus comfortable with.
   transpose buttons, spelled for the new key (Ab, not G#).
 - Works on a phone (installable as a home-screen app) and on a laptop.
 
-Three original practice pieces are seeded on first run so the library isn't empty.
+Three original practice pieces are seeded on first run so the library isn't empty,
+plus a starter queue of songs to learn (titles, tags and chords only, no tabs).
 
 ## Scanning handwritten tabs and chord sheets
 
@@ -83,34 +87,52 @@ Two runtime dependencies total. Song bodies are stored as plain text, so the
 database is trivially exportable.
 
 ```
-src/server.js   HTTP server: songs CRUD, scan, photos, static files, /healthz
-src/db.js       Schema, migrations, queries, validation
+src/server.js   Entry point: reads the environment, listens, handles signals
+src/app.js      createApp(): /healthz, the /api route table, static files
+src/router.js   Tiny route table (`/api/songs/:id`, 405s, `Bad id`)
+src/http.js     sendJson, readJson, httpError, isDate
+src/routes/     One module per API area (songs, lessons, sessions, routine, coach)
+src/store/      Queries per area (songs.js: SongStore and validateSong)
+src/db.js       Opens the database (WAL, foreign keys) and migrates it
+src/migrate.js  user_version migrations, backup before migrating
 src/scan.js     Claude prompt, tool schema, validate-and-repair loop
 src/validate.js Server-side parse checks for alphaTex and ChordPro
 src/photos.js   Photo storage (pending uploads → saved with a song)
-src/seed.js     First-run practice pieces
-public/         index.html, app.js, style.css, icon, manifest
+src/seed.js     Practice pieces, the starter song queue, the default routine
+public/         index.html, style.css, icon, manifest
+public/app.js        Hash router: explicit routes, then /views/<name>.js by convention
+public/views/        One module per page (library, song, edit, scan, practice, log, lessons)
+public/lib.js        DOM and fetch helpers shared by the views
+public/model.js      Statuses, tags, lesson-day and chord-pair helpers (browser and server)
+public/metronome.js  Click metronome for chord sheets
 public/chords.js     Chord theory: name parsing, open/barre/power shapes, transposing
 public/fretboard.js  SVG neck and chord-box drawing
 public/fretpage.js   Fretboard page (chords, power chords, notes quiz)
 public/pluck.js      Plucked-string strum sound (Karplus-Strong, Web Audio)
 public/tabcheck.js   alphaTex checks shared by the editor and the server
-test/           node --test suite: every chord shape is checked against music theory
+test/           node --test suite: chord shapes against music theory, the migration,
+                the router and the songs API
 deploy/         OpenRC service + conf.d for an Alpine LXC
 ```
 
 ### API
 
 ```
-GET    /api/songs?q=power     list (id, title, artist, format, bpm, status, has_photo, updated_at)
-GET    /api/songs/:id         full song
-POST   /api/songs             { title, artist, format: "alphatex"|"chordpro", body, bpm, status, notes, photo? }
-PUT    /api/songs/:id         same shape; omit photo to keep it, null to remove it
-DELETE /api/songs/:id         also deletes its photo
+GET    /api/songs?q=&status=&track=&style=
+                              list: songs without body, plus has_body and has_photo
+GET    /api/songs/:id         full song: { id, title, artist, status, tracks[], styles[], chords[],
+                                tab_url, format, body, bpm, notes, photo, created_at, updated_at }
+POST   /api/songs             { title, artist?, status?, tracks?, styles?, chords?, tab_url?,
+                                format?, body?, bpm?, notes?, photo? }
+                              status: queued (default) | bring_to_lesson | learning | playable | mastered
+                              format is needed only with a body; chords must be names Woodshed knows
+PUT    /api/songs/:id         same shape; omit photo, tracks, styles, chords or tab_url to keep them
+DELETE /api/songs/:id         also deletes its photo and tags
+GET    /api/tags              { tracks[], styles[] }: the starting values plus every tag in use
 POST   /api/scan              { image: base64 JPEG/PNG/WebP, hint: "auto"|"alphatex"|"chordpro" }
                               → { draft, photo, uncertain[], errors[], warnings[], repaired, model, usage }
 GET    /api/photos/:name      original photo
-GET    /api/config            { scan: bool, model }
+GET    /api/config            { scan: bool, model, lessonDay: 0-6 | null }
 ```
 
 ## Run locally
@@ -124,10 +146,12 @@ npm run dev          # http://localhost:8484, restarts on file changes
 
 Run the tests with `npm test`. They verify every chord fingering
 (about 200 shapes) plays the right notes with the root in the bass, plus transposed
-spellings.
+spellings, the database migration, and the API. CI runs them on Node 22 and 24.
 
 Environment: `PORT` (8484), `HOST` (0.0.0.0), `WOODSHED_DATA` (./data),
-`ANTHROPIC_API_KEY` (enables scanning), `WOODSHED_MODEL` (claude-opus-5-5).
+`ANTHROPIC_API_KEY` (enables scanning), `WOODSHED_MODEL` (claude-opus-5-5),
+`WOODSHED_LESSON_DAY` (your lesson weekday, e.g. `tue`; empty means lesson dates default
+to today).
 
 ```sh
 ANTHROPIC_API_KEY=sk-ant-... npm run dev
@@ -168,8 +192,33 @@ values (hostname, container ID, port) in `deploy/deploy.env`, which git ignores:
    login of its own, so Access is what keeps it private.
 
 4. **Update later**: run the same `wget … | sh` command again. It keeps your database,
-   photos and config, refuses to overwrite local edits in `/opt/woodshed`, and restarts
-   the service.
+   photos and config (only appending settings your `/etc/conf.d/woodshed` doesn't have
+   yet), refuses to overwrite local edits in `/opt/woodshed`, and restarts the service.
+
+### Upgrading to the practice-notebook schema (v2)
+
+The first start after this update migrates the database once:
+
+- Statuses map as `learning` → Learning, `practicing` → Learning, `comfortable` → Playable.
+- New tables for tags, lessons, exercises, practice sessions and the routine are added,
+  and the starter song queue is inserted (skipping songs you already have).
+- Before changing anything it writes a copy of the old database to
+  `/var/lib/woodshed/woodshed.db.pre-v2`. An existing backup is never overwritten; a
+  later one gets a `.pre-v2-<timestamp>` name.
+- The migration runs in one transaction. If it fails, the database is left exactly as
+  it was, the service logs `woodshed: database migration to v2 failed: …` to
+  `/var/log/woodshed.log`, and it does not start.
+
+Snapshot the container before you update (on the Proxmox host,
+`pct snapshot <ctid> pre-woodshed-v2`). To roll back, restore the snapshot. Without
+one, put the backup back and re-run the installer with `WOODSHED_REF` set to the
+previous tag or branch:
+
+```sh
+rc-service woodshed stop
+cd /var/lib/woodshed && rm -f woodshed.db-wal woodshed.db-shm
+cp woodshed.db.pre-v2 woodshed.db && chown woodshed:woodshed woodshed.db
+```
 
 ### Backups
 
