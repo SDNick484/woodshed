@@ -15,6 +15,10 @@
 #
 # Safe to re-run: keeps your database, photos and /etc/conf.d/woodshed, and only
 # appends settings that conf.d doesn't have yet.
+#
+# It also installs woodshed-mcp, the MCP service for Claude (docs/mcp-setup.md), in
+# /opt/woodshed-mcp, and starts it once its settings in /etc/conf.d/woodshed are filled in.
+# If pip fails, it prints a warning and installs the app without it.
 # Tip: take a Proxmox snapshot of the container first (pct snapshot <ctid> pre-woodshed).
 # An update that changes the database schema also writes a copy of the old database
 # next to it (woodshed.db.pre-v2) before migrating.
@@ -23,6 +27,9 @@ set -eu
 REPO_URL="https://github.com/SDNick484/woodshed.git"
 REF="${WOODSHED_REF:-main}"
 APP_DIR=/opt/woodshed
+MCP_DIR=/opt/woodshed-mcp
+MCP_INIT=/etc/init.d/woodshed-mcp
+MCP_USER=woodshed-mcp
 DATA_DIR=/var/lib/woodshed
 CONF=/etc/conf.d/woodshed
 INIT=/etc/init.d/woodshed
@@ -32,6 +39,7 @@ NODE_MIN_MINOR=5
 
 say()  { printf '\033[1;33m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;31m  !\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # add_setting CONF KEY DEFAULT COMMENT
@@ -42,6 +50,11 @@ add_setting() {
     printf '\n# %s\n%s=%s\n' "$4" "$2" "$3" >>"$1"
     ok "added $2 to $1"
   fi
+}
+
+# conf_get KEY: the last KEY= value in $CONF, without one layer of surrounding quotes.
+conf_get() {
+  sed -n "s/^$1=//p" "$CONF" | tail -n1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/"
 }
 
 # When piped into sh, the script itself is on stdin, so every command that
@@ -142,6 +155,21 @@ chmod 0600 "$CONF" # holds the API key
 
 # Settings added after the first release; existing values are left alone.
 add_setting "$CONF" WOODSHED_LESSON_DAY "" "Lesson weekday, e.g. tue; empty = today"
+add_setting "$CONF" WOODSHED_TZ "" \
+  "Time zone for \"today\" in the coach summary and woodshed-mcp, e.g. America/Los_Angeles; empty = the system's"
+# woodshed-mcp (docs/mcp-setup.md). MCP_AUTOMATION_TIERS is left out on purpose: absent means
+# the shared default (read,power-off), and an empty value would mean "nothing".
+add_setting "$CONF" WOODSHED_MCP_WRITES none \
+  "woodshed-mcp write level: none (read only) or log (adds log_practice). Nothing can edit or delete."
+add_setting "$CONF" WOODSHED_URL "" "Where woodshed-mcp reaches the app; empty = http://127.0.0.1:<PORT>"
+add_setting "$CONF" MCP_HTTP_BIND 127.0.0.1 "Where woodshed-mcp listens; the tunnel route points here"
+add_setting "$CONF" MCP_HTTP_PORT 8485 "woodshed-mcp port"
+add_setting "$CONF" MCP_HTTP_PATH /woodshed/mcp "woodshed-mcp endpoint path"
+add_setting "$CONF" MCP_PUBLIC_HOSTS "" "Public hostname of the MCP tunnel route, e.g. mcp.example.com"
+add_setting "$CONF" CF_ACCESS_TEAM_DOMAIN "" "Cloudflare Access team domain, e.g. example.cloudflareaccess.com"
+add_setting "$CONF" CF_ACCESS_AUD "" "AUD tag of the Access application for the MCP hostname"
+add_setting "$CONF" MCP_ALLOWED_EMAILS "" "Only these Access emails may call woodshed-mcp (comma-separated). Set it."
+add_setting "$CONF" MCP_ALLOWED_SERVICE_TOKENS "" "Access service-token client IDs let in as automated callers; empty = none"
 
 if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
   if grep -q '^ANTHROPIC_API_KEY=' "$CONF"; then
@@ -196,6 +224,93 @@ until wget -qO- "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; do
 done
 ok "healthy on port $PORT"
 
+# ---------------------------------------------------------------- woodshed-mcp
+# Optional: any failure here is a warning, and the app stays installed and running.
+MCP_STATUS="off (see docs/mcp-setup.md)"
+say "Installing woodshed-mcp"
+if ! grep -q "^$MCP_USER:" /etc/group; then
+  addgroup -S "$MCP_USER"
+fi
+if ! id "$MCP_USER" >/dev/null 2>&1; then
+  # Its own group, no home, no shell, and not in the woodshed group: no access to $DATA_DIR.
+  adduser -S -D -H -h /var/empty -s /sbin/nologin -G "$MCP_USER" "$MCP_USER"
+  ok "created user $MCP_USER"
+fi
+
+mcp_ok=true
+apk add --no-cache python3 py3-pip >/dev/null </dev/null || mcp_ok=false
+if $mcp_ok && ! "$MCP_DIR/venv/bin/python" -c '' >/dev/null 2>&1; then
+  # Missing, or broken by a Python upgrade: (re)build it.
+  install -d -m 0755 "$MCP_DIR"
+  python3 -m venv --clear "$MCP_DIR/venv" </dev/null || mcp_ok=false
+fi
+if $mcp_ok; then
+  # Every commit has the same version number, so pip would call an installed copy "already
+  # satisfied": the second install replaces the code itself, keeping the dependencies.
+  { "$MCP_DIR/venv/bin/pip" install --quiet --disable-pip-version-check --upgrade "$APP_DIR/mcp" </dev/null &&
+    "$MCP_DIR/venv/bin/pip" install --quiet --disable-pip-version-check --force-reinstall --no-deps \
+      "$APP_DIR/mcp" </dev/null; } || mcp_ok=false
+fi
+
+if ! $mcp_ok; then
+  warn "couldn't install woodshed-mcp (pip or apk failed); skipped it. The app is unaffected; re-run later."
+  MCP_STATUS="not installed (pip or apk failed; re-run the installer)"
+else
+  # The commit installed, for woodshed-mcp's /healthz (shared with the sibling MCP servers).
+  # shellcheck source=/dev/null
+  . "$APP_DIR/mcp/deploy/alpine/commit.sh"
+  write_commit "$MCP_DIR" "$(git -C "$APP_DIR" rev-parse HEAD)" SDNick484/woodshed
+  install -m 0755 "$APP_DIR/deploy/woodshed-mcp.openrc" "$MCP_INIT"
+  ok "woodshed-mcp in $MCP_DIR; installed $MCP_INIT"
+
+  MCP_PORT=$(conf_get MCP_HTTP_PORT)
+  MCP_PORT=${MCP_PORT:-8485}
+  MCP_PATH=$(conf_get MCP_HTTP_PATH)
+  MCP_PATH=${MCP_PATH:-/woodshed/mcp}
+  MCP_HOST=$(conf_get MCP_HTTP_BIND)
+  case "$MCP_HOST" in ''|0.0.0.0|::) MCP_HOST=127.0.0.1 ;; esac
+  case "$MCP_PORT" in ''|*[!0-9]*) mcp_port_ok=false ;; *) mcp_port_ok=true ;; esac
+  MCP_LEVEL=$(conf_get WOODSHED_MCP_WRITES)
+  mcp_started=false
+  if rc-service woodshed-mcp status >/dev/null 2>&1; then
+    rc-service woodshed-mcp restart >/dev/null 2>&1 </dev/null || true
+    mcp_started=true
+  elif [ -z "$(conf_get MCP_PUBLIC_HOSTS)" ] || [ -z "$(conf_get CF_ACCESS_TEAM_DOMAIN)" ] ||
+       [ -z "$(conf_get CF_ACCESS_AUD)" ]; then
+    ok "woodshed-mcp is installed but off until it is configured: set MCP_PUBLIC_HOSTS,"
+    ok "CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD and MCP_ALLOWED_EMAILS in $CONF, then re-run"
+    ok "this installer (docs/mcp-setup.md)"
+    MCP_STATUS="installed, off until configured (docs/mcp-setup.md)"
+  elif ! $mcp_port_ok; then
+    warn "MCP_HTTP_PORT in $CONF isn't a number ('$MCP_PORT'); woodshed-mcp not started"
+    MCP_STATUS="not started (MCP_HTTP_PORT isn't a number)"
+  elif port_in_use "$MCP_PORT"; then
+    warn "port $MCP_PORT is already in use; set another MCP_HTTP_PORT in $CONF and re-run. woodshed-mcp not started."
+    MCP_STATUS="not started (port $MCP_PORT in use)"
+  else
+    rc-update add woodshed-mcp default >/dev/null 2>&1 || true
+    rc-service woodshed-mcp start >/dev/null 2>&1 </dev/null || true
+    mcp_started=true
+  fi
+  if $mcp_started; then
+    i=0
+    until wget -qO- "http://$MCP_HOST:$MCP_PORT$MCP_PATH/healthz" >/dev/null 2>&1; do
+      i=$((i + 1))
+      if [ "$i" -ge 10 ]; then
+        tail -n 10 /var/log/woodshed-mcp.log 2>/dev/null || true
+        warn "woodshed-mcp didn't answer on port $MCP_PORT; log above (/var/log/woodshed-mcp.log)"
+        MCP_STATUS="not answering (see /var/log/woodshed-mcp.log)"
+        break
+      fi
+      sleep 1
+    done
+    if [ "$i" -lt 10 ]; then
+      ok "woodshed-mcp healthy on $MCP_HOST:$MCP_PORT$MCP_PATH (writes: ${MCP_LEVEL:-none})"
+      MCP_STATUS="running on $MCP_HOST:$MCP_PORT$MCP_PATH (writes: ${MCP_LEVEL:-none})"
+    fi
+  fi
+fi
+
 SCAN=$(wget -qO- "http://127.0.0.1:$PORT/api/config" 2>/dev/null || true)
 IP=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
 
@@ -212,6 +327,7 @@ case "$SCAN" in
   *'"scan":true'*) echo "  Scan:    enabled" ;;
   *) echo "  Scan:    off (re-run with ANTHROPIC_API_KEY=sk-ant-... to enable)" ;;
 esac
+echo "  MCP:     $MCP_STATUS"
 cat <<EOF
 
 Next, in the Cloudflare dashboard (Zero Trust):

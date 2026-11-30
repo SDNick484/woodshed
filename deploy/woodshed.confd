@@ -19,3 +19,30 @@ ANTHROPIC_API_KEY=
 
 # Lesson weekday, e.g. tue; empty = today
 WOODSHED_LESSON_DAY=
+
+# Time zone for "today" in the coach summary and woodshed-mcp, e.g. America/Los_Angeles;
+# empty = the system's
+WOODSHED_TZ=
+
+# ---- woodshed-mcp: Woodshed's MCP service for Claude (docs/mcp-setup.md) ----
+# It starts once MCP_PUBLIC_HOSTS, CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are set.
+# Write level: none (read only) or log (adds log_practice). Nothing can edit or delete.
+WOODSHED_MCP_WRITES=none
+# Where woodshed-mcp reaches the app; empty = http://127.0.0.1:<PORT>
+WOODSHED_URL=
+# Where woodshed-mcp listens; the tunnel route points here
+MCP_HTTP_BIND=127.0.0.1
+MCP_HTTP_PORT=8485
+MCP_HTTP_PATH=/woodshed/mcp
+# Public hostname of the MCP tunnel route, e.g. mcp.example.com
+MCP_PUBLIC_HOSTS=
+# Cloudflare Access team domain, e.g. example.cloudflareaccess.com
+CF_ACCESS_TEAM_DOMAIN=
+# AUD tag of the Access application for the MCP hostname
+CF_ACCESS_AUD=
+# Only these Access emails may call it (comma-separated). Set it.
+MCP_ALLOWED_EMAILS=
+# Access service-token client IDs let in as automated callers; empty = none
+MCP_ALLOWED_SERVICE_TOKENS=
+# What an admitted service token may use (default read,power-off); add everyday to let it log
+# MCP_AUTOMATION_TIERS=read,everyday

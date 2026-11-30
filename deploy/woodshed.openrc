@@ -32,6 +32,7 @@ start_pre() {
 	if [ -n "${ANTHROPIC_API_KEY}" ]; then export ANTHROPIC_API_KEY; fi
 	if [ -n "${WOODSHED_MODEL}" ]; then export WOODSHED_MODEL; fi
 	if [ -n "${WOODSHED_LESSON_DAY}" ]; then export WOODSHED_LESSON_DAY; fi
+	if [ -n "${WOODSHED_TZ}" ]; then export WOODSHED_TZ; fi
 	checkpath -d -o "${WOODSHED_USER}:${WOODSHED_USER}" -m 0750 "${WOODSHED_DATA}"
 	checkpath -f -o "${WOODSHED_USER}:${WOODSHED_USER}" -m 0640 "${output_log}"
 }
