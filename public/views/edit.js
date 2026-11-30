@@ -3,9 +3,15 @@ import { esc, h, debounce, api, onLeave, useStyles } from '/lib.js';
 import { STATUSES, STATUS_LABELS } from '/model.js';
 import { songsterrId } from '/tablink.js';
 import { renderTab, renderChordPro, photoBox, describeTabError } from '/songmusic.js';
+import { mergeScanDraft } from '/scanmerge.js';
 
 /** sessionStorage key for a scan result waiting to be reviewed. */
 export const SCAN_KEY = 'woodshed.scan';
+/**
+ * sessionStorage key for where to go after saving or discarding a scan into a song, e.g.
+ * '#/practice' when it was started from the Song work block. Read once, then removed.
+ */
+export const SCAN_RETURN_KEY = 'woodshed.scanReturn';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const OPEN_STRING_PITCH = { 6: 4, 5: 9, 4: 2 }; // E, A, D as indices into NOTE_NAMES
@@ -47,14 +53,27 @@ export async function editView(view, id, scan = null, { part: startPart } = {}) 
     api('/tags').catch(() => ({ tracks: [], styles: [] })), // suggestions only; the editor works without them
     useStyles('/views/library.css'),
   ]);
-  const song = id
-    ? loaded
-    : scan
-      ? { ...scan.draft, photo: scan.photo }
-      : { title: '', artist: '', tab: '', sheet: '', bpm: 80, status: 'queued', notes: '' };
+  // A scan goes into one part of the song: an existing one, or a new one named after the draft.
+  const merged = scan
+    ? mergeScanDraft(
+        loaded ?? {
+          title: scan.draft.title, artist: scan.draft.artist, status: scan.draft.status,
+          tab: '', sheet: '', notes: '', bpm: null, tab_photo: null, sheet_photo: null,
+        },
+        scan.draft,
+        scan.photo
+      )
+    : null;
+  const song = merged?.song ?? loaded ?? { title: '', artist: '', tab: '', sheet: '', bpm: 80, status: 'queued', notes: '' };
   const hasMusic = Boolean(song.tab?.trim() || song.sheet?.trim());
-  // Open on the part asked for, else the tab if it has text, else the chord sheet if it has text.
-  let part = startPart ?? (song.tab?.trim() ? 'tab' : song.sheet?.trim() ? 'sheet' : 'tab');
+  // Open on the scanned part, or the part asked for, else the tab if it has text, else the
+  // chord sheet if it has text.
+  let part = merged?.part ?? startPart ?? (song.tab?.trim() ? 'tab' : song.sheet?.trim() ? 'sheet' : 'tab');
+  // Where a scan into a song returns to (the Song work block sets it); only honoured for that case.
+  let returnTo = null;
+  if (scan && id) returnTo = sessionStorage.getItem(SCAN_RETURN_KEY);
+  sessionStorage.removeItem(SCAN_RETURN_KEY);
+  const cancelHref = returnTo ?? (id ? `#/song/${id}` : scan ? '#/scan' : '#/');
   document.title = `${id ? 'Edit' : scan ? 'Review scan' : 'New'} · Woodshed`;
 
   const reviewItems = scan ? [...scan.errors, ...scan.uncertain] : [];
@@ -65,6 +84,7 @@ export async function editView(view, id, scan = null, { part: startPart } = {}) 
           ? `<p>Claude wasn't sure about:</p><ul>${reviewItems.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`
           : '<p>Claude was confident about everything, but handwriting is tricky, so give it a once-over.</p>'}
         ${scan.repaired ? '<p class="muted">The first attempt had a formatting problem; Claude fixed it on a second pass.</p>' : ''}
+        ${merged.replaces ? `<p><strong>This replaces the song's current ${part === 'tab' ? 'tab' : 'chord sheet'}.</strong></p>` : ''}
       </div>`
     : '';
 
@@ -116,9 +136,9 @@ export async function editView(view, id, scan = null, { part: startPart } = {}) 
         <div class="form-actions">
           <div style="display:flex;gap:8px">
             <button type="submit" class="btn btn-accent">Save</button>
-            <a class="btn" href="${id ? `#/song/${id}` : scan ? '#/scan' : '#/'}" id="cancel">${scan ? 'Discard' : 'Cancel'}</a>
+            <a class="btn" href="${esc(cancelHref)}" id="cancel">${scan ? 'Discard' : 'Cancel'}</a>
           </div>
-          ${id ? '<button type="button" class="btn btn-danger" id="delete">Delete</button>' : ''}
+          ${id && !scan ? '<button type="button" class="btn btn-danger" id="delete">Delete</button>' : ''}
         </div>
       </form>
       <div class="preview-pane">
@@ -367,7 +387,7 @@ r.4            → quarter rest
         : await api('/songs', { method: 'POST', body: data });
       dirty = false;
       if (scan) sessionStorage.removeItem(SCAN_KEY);
-      location.hash = `#/song/${saved.id}`;
+      location.hash = returnTo ?? `#/song/${saved.id}`;
     } catch (ex) {
       formErr.textContent = ex.message;
       formErr.hidden = false;

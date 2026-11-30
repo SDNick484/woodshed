@@ -1,6 +1,6 @@
 // Scanning a handwritten page, and reviewing the result in the editor.
 import { esc, h, api, onLeave } from '/lib.js';
-import { editView, SCAN_KEY } from '/views/edit.js';
+import { editView, SCAN_KEY, SCAN_RETURN_KEY } from '/views/edit.js';
 
 const SCAN_MAX_EDGE = 2576; // Claude's high-res vision tier; larger gets downscaled anyway
 
@@ -24,17 +24,23 @@ async function prepareImage(file) {
   });
 }
 
-export async function scanView(view) {
+/**
+ * @param {HTMLElement} view
+ * @param {{ songId?: number }} [opts]  scan into this existing song instead of a new one
+ */
+export async function scanView(view, { songId } = {}) {
   view.className = '';
   document.title = 'Scan · Woodshed';
-  const config = await api('/config');
+  const [config, song] = await Promise.all([api('/config'), songId ? api(`/songs/${songId}`) : null]);
+  // A return target only belongs to a scan into a song (set by the Song work block).
+  if (!songId) sessionStorage.removeItem(SCAN_RETURN_KEY);
   let hint = sessionStorage.getItem('woodshed.scanHint') ?? 'auto';
 
   const el = h(`
     <section class="scan">
       <div class="song-head">
         <div>
-          <h1>Scan a page</h1>
+          <h1>Scan a page${song ? ` for ${esc(song.title)}` : ''}</h1>
           <div class="sub">Snap your handwritten tab or chord sheet. Claude transcribes it, then you check it against the photo before saving.</div>
         </div>
       </div>
@@ -90,7 +96,7 @@ export async function scanView(view) {
     try {
       const result = await api('/scan', { method: 'POST', body: { image: dataUrl, hint }, signal: controller.signal });
       sessionStorage.setItem(SCAN_KEY, JSON.stringify(result));
-      location.hash = '#/scan/review';
+      location.hash = songId ? `#/song/${songId}/scan/review` : '#/scan/review';
     } catch (e) {
       if (e.name === 'AbortError') return;
       status.innerHTML = `<div class="render-error">${esc(e.message)}</div><button type="button" class="btn" id="retry">Try again</button>`;
@@ -120,7 +126,8 @@ export async function scanView(view) {
   }
 }
 
-export function scanReviewView(view) {
+/** @param {{ songId?: number }} [opts]  the song a scan goes into, if not a new one */
+export function scanReviewView(view, { songId } = {}) {
   let result = null;
   try {
     result = JSON.parse(sessionStorage.getItem(SCAN_KEY) ?? 'null');
@@ -128,8 +135,8 @@ export function scanReviewView(view) {
     /* corrupted */
   }
   if (!result?.draft) {
-    location.hash = '#/scan';
+    location.hash = songId ? `#/song/${songId}/scan` : '#/scan';
     return;
   }
-  return editView(view, null, result);
+  return editView(view, songId ?? null, result);
 }
