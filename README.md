@@ -175,6 +175,9 @@ GET    /api/progress?weeks=12 { weeks: [{ week_start, minutes }], pairs: [{ pair
 GET    /api/routine           { blocks: [{ kind, label, minutes }] } in order
 PUT    /api/routine           same shape: 1-4 blocks, each kind (warmup, changes, strumming, song)
                                 at most once, label 1-40 characters, minutes 1-60
+GET    /api/coach/summary     one call for an assistant: { generated_at, today, songs[] (no body),
+                                recent_sessions[] (last 14 days), latest_lesson, current_exercises[],
+                                best_changes[], best_tempos[] }
 ```
 
 ## Run locally
@@ -236,6 +239,10 @@ values (hostname, container ID, port) in `deploy/deploy.env`, which git ignores:
 4. **Update later**: run the same `wget … | sh` command again. It keeps your database,
    photos and config (only appending settings your `/etc/conf.d/woodshed` doesn't have
    yet), refuses to overwrite local edits in `/opt/woodshed`, and restarts the service.
+
+5. **Claude (optional)**: the installer also sets up `woodshed-mcp`, an MCP service that
+   lets Claude read the practice record and log sessions. It stays off until configured:
+   see [`docs/mcp-setup.md`](docs/mcp-setup.md).
 
 ### Upgrading to the practice-notebook schema (v2)
 

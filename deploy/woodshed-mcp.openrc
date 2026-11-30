@@ -1,0 +1,50 @@
+#!/sbin/openrc-run
+# OpenRC service for woodshed-mcp, Woodshed's MCP service (Streamable HTTP behind Cloudflare
+# Access; docs/mcp-setup.md). Installed as /etc/init.d/woodshed-mcp by deploy/setup-woodshed.sh,
+# which also builds the venv in /opt/woodshed-mcp.
+#
+# Its settings live in /etc/conf.d/woodshed, beside the app's. That file also holds the app's
+# ANTHROPIC_API_KEY, so start_pre reads it as root and exports only what this service needs.
+# The service runs as woodshed-mcp, which can't read the file or /var/lib/woodshed.
+
+name="woodshed-mcp"
+description="Woodshed MCP service (Streamable HTTP behind Cloudflare Access)"
+
+: "${WOODSHED_CONF:=/etc/conf.d/woodshed}"
+
+# supervise-daemon restarts the service if it exits (respawn_* below). It stops it with SIGTERM
+# and SIGKILLs it 5 seconds later; the shared remote.py finishes its shutdown within that.
+supervisor="supervise-daemon"
+command="/opt/woodshed-mcp/venv/bin/python"
+# -I: isolated mode, so no PYTHON* variable and nothing in the working directory changes what runs.
+command_args="-I -m woodshed_mcp.http"
+command_user="woodshed-mcp:woodshed-mcp"
+directory="/opt/woodshed-mcp"
+output_log="/var/log/${RC_SVCNAME}.log"
+error_log="/var/log/${RC_SVCNAME}.log"
+respawn_delay=5
+respawn_max=10
+respawn_period=300
+
+depend() {
+	need net
+	after woodshed
+}
+
+start_pre() {
+	if [ ! -r "${WOODSHED_CONF}" ]; then
+		eerror "${WOODSHED_CONF} is missing; re-run setup-woodshed.sh"
+		return 1
+	fi
+	# shellcheck source=/dev/null
+	. "${WOODSHED_CONF}"
+	# Never handed to this service, even if the file exports it.
+	unset ANTHROPIC_API_KEY
+	# Only what the service reads. An unset name stays unset (MCP_AUTOMATION_TIERS absent means
+	# the shared default; set, even to nothing, it means exactly that).
+	export PORT WOODSHED_URL WOODSHED_TZ WOODSHED_MCP_WRITES \
+		MCP_HTTP_BIND MCP_HTTP_PORT MCP_HTTP_PATH MCP_PUBLIC_HOSTS \
+		CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD \
+		MCP_ALLOWED_EMAILS MCP_ALLOWED_SERVICE_TOKENS MCP_AUTOMATION_TIERS
+	checkpath -f -o woodshed-mcp:woodshed-mcp -m 0640 "${output_log}"
+}
