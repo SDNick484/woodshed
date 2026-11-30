@@ -2,7 +2,7 @@
 import { esc, h, debounce, api, onLeave, useStyles } from '/lib.js';
 import { STATUSES, STATUS_LABELS } from '/model.js';
 import { songsterrId } from '/tablink.js';
-import { renderTab, renderChordPro, photoBox, describeTabError } from '/views/song.js';
+import { renderTab, renderChordPro, photoBox, describeTabError } from '/songmusic.js';
 
 /** sessionStorage key for a scan result waiting to be reviewed. */
 export const SCAN_KEY = 'woodshed.scan';

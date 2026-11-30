@@ -148,6 +148,9 @@ label { display: block; font-size: .85rem; color: var(--cream-dim); margin-botto
 .chord-sheet .comment { font-style: italic; color: #6b5a4a; }
 
 .chords-used { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+/* Tab / Chords switch for a song with both parts (songmusic.js). */
+.part-switch { display: flex; gap: 6px; margin-bottom: 12px; }
+.part-switch .btn { min-width: 6.5em; }
 .chords-used .chip { font-family: var(--mono); font-weight: 700; padding: 4px 10px; border-radius: 8px; background: var(--wood-700); color: var(--accent-hi); }
 
 /* ---------- editor ---------- */

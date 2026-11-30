@@ -61,3 +61,12 @@ export function splitChords(text) {
   const s = Array.isArray(text) ? text.join(' ') : String(text ?? '');
   return s.split(/[\s,]+/).filter(Boolean);
 }
+
+/**
+ * The music a song has, tab first: ['tab', 'sheet'], one of them, or [].
+ * Takes a full song (non-blank `tab` / `sheet`) or a list item (`has_tab` / `has_sheet`).
+ */
+export function songParts(song) {
+  const has = (part) => (typeof song?.[part] === 'string' ? song[part].trim() !== '' : Boolean(song?.[`has_${part}`]));
+  return ['tab', 'sheet'].filter(has);
+}
