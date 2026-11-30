@@ -1,0 +1,146 @@
+/* Practice log page and the shared session form (public/sessionform.js loads this file). */
+
+/* ---------- chart colors ----------
+   Categorical slots 1-6 from the validated reference palette, stepped for each surface.
+   The app itself is dark only, so each chart card carries its own surface: in a light
+   color scheme the card turns light and its ink and series colors turn with it. */
+.log-cards {
+  color-scheme: dark;
+  --chart-surface: #1a1a19;
+  --chart-ink: #f0efec;
+  --chart-text: #c3c2b7;
+  --chart-grid: #3a3a37;
+  --chart-target: #c3c2b7;
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #0ca30c;
+}
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) .log-cards {
+    color-scheme: light;
+    --chart-surface: #fcfcfb;
+    --chart-ink: #0b0b0b;
+    --chart-text: #52514e;
+    --chart-grid: #e1e0dc;
+    --chart-target: #52514e;
+    --chart-1: #2a78d6;
+    --chart-2: #eb6834;
+    --chart-3: #1baf7a;
+    --chart-4: #eda100;
+    --chart-5: #e87ba4;
+    --chart-6: #008300;
+  }
+}
+:root[data-theme="light"] .log-cards {
+  color-scheme: light;
+  --chart-surface: #fcfcfb;
+  --chart-ink: #0b0b0b;
+  --chart-text: #52514e;
+  --chart-grid: #e1e0dc;
+  --chart-target: #52514e;
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+}
+
+/* ---------- page ---------- */
+.log-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.log-head h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+.log-head .sub { color: var(--wood-400); margin-top: 4px; }
+.log-new { margin-bottom: 16px; padding: 14px; background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); }
+.log-new h2, .log-list-head { margin: 0 0 10px; font-size: 1.05rem; }
+
+.log-cards { display: grid; gap: 12px; margin-bottom: 20px; }
+.chart-card {
+  background: var(--chart-surface); color: var(--chart-ink);
+  border-radius: var(--radius); padding: 12px 12px 8px; min-width: 0;
+}
+.chart-card h2 { margin: 0 0 2px; font-size: 1rem; }
+.chart-card .chart-sub { margin: 0 0 8px; font-size: .82rem; color: var(--chart-text); }
+.chart-card .empty { padding: 20px 8px; color: var(--chart-text); }
+.chart-body { width: 100%; }
+.chart { display: block; max-width: 100%; }
+.chart-text { fill: var(--chart-text); font: 11px/1 var(--sans); }
+.chart-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-card circle:hover { stroke-width: 3; }
+.chart-card .tempo-grid { display: grid; gap: 16px; }
+.chart-card .tempo-grid h3 { margin: 0 0 2px; font-size: .9rem; }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 8px; padding: 0; list-style: none; font-size: .85rem; color: var(--chart-ink); }
+.chart-legend li, .chart-legend button { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend .swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--c, var(--chart-text)); flex: none; }
+.chart-legend .swatch.dashed { height: 0; border-top: 2px dashed var(--chart-target); background: none; border-radius: 0; }
+.chart-legend button {
+  min-height: 36px; padding: 0 10px; cursor: pointer;
+  background: transparent; color: var(--chart-ink);
+  border: 1px solid var(--chart-grid); border-radius: 999px;
+}
+.chart-legend button[aria-pressed=false] { opacity: .65; }
+.chart-legend button[aria-pressed=false] .swatch { background: transparent; border: 2px solid var(--chart-text); }
+.chart-legend button:disabled { opacity: .35; cursor: default; }
+.chart-legend button:focus-visible { outline: 2px solid var(--chart-1); outline-offset: 1px; }
+
+.chart-table { margin-top: 6px; font-size: .85rem; }
+.chart-table summary { cursor: pointer; color: var(--chart-text); min-height: 32px; display: flex; align-items: center; }
+.chart-table .scroll { max-height: 220px; overflow: auto; }
+.chart-table table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.chart-table th, .chart-table td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--chart-grid); }
+.chart-table td:last-child, .chart-table th:last-child { text-align: right; padding-right: 0; }
+
+/* ---------- sessions list ---------- */
+.log-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.log-item { padding: 12px 14px; background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); }
+.log-item .row1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.log-item .date { font-weight: 600; }
+.log-item .mins { color: var(--accent-hi); font-variant-numeric: tabular-nums; }
+.log-item .song a { color: var(--cream-dim); }
+.log-item .detail { margin: 4px 0 0; font-size: .88rem; color: var(--cream-dim); }
+.log-item .detail b { font-weight: 600; color: var(--cream); }
+.log-item .note { margin: 6px 0 0; white-space: pre-wrap; color: var(--cream-dim); font-size: .92rem; }
+.log-item .item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.log-item .item-actions .btn { min-height: 36px; }
+.log-item .confirm { color: #f0b8a8; flex: 1 1 100%; }
+.log-more { text-align: center; color: var(--wood-400); font-size: .85rem; margin-top: 10px; }
+
+/* ---------- session form ---------- */
+.sf { display: grid; gap: 14px; }
+.sf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sf-grid .sf-full { grid-column: 1 / -1; }
+.sf-set { border: 1px solid var(--wood-700); border-radius: var(--radius); margin: 0; padding: 8px 10px 12px; min-width: 0; }
+.sf-set legend { padding: 0 6px; font-size: .85rem; color: var(--cream-dim); }
+.sf-rows { display: grid; gap: 8px; margin-bottom: 8px; }
+.sf-rows:empty { margin: 0; }
+.sf-row { display: grid; gap: 6px; align-items: center; }
+.sf-change { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.1fr) 40px; }
+.sf-tempo { grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 40px; }
+.sf-sep { color: var(--wood-400); }
+.sf-x { min-width: 40px; padding: 0; font-size: 1.2rem; }
+.sf-add { min-height: 36px; }
+.sf-hint { margin: 0; font-size: .85rem; color: var(--wood-400); }
+.sf-hint[hidden], .sf-add[hidden] { display: none; }
+.sf .form-error[hidden] { display: none; }
+.sf .form-actions { justify-content: flex-end; }
+.sf .form-actions .btn[hidden] { display: none; }
+
+@media (max-width: 420px) {
+  .sf-change { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 40px; }
+  .sf-change [data-f=n] { grid-column: 1 / 4; grid-row: 2; }
+  .sf-change .sf-x { grid-column: 4; grid-row: 1 / span 2; align-self: stretch; }
+}
+@media (min-width: 760px) {
+  .log-cards { grid-template-columns: 1fr 1fr; }
+  .log-cards .wide { grid-column: 1 / -1; }
+  .chart-card .tempo-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* style.css styles text, number and select inputs but not dates */
+.sf input[type=date] {
+  width: 100%; min-height: 40px; padding: 8px 10px;
+  background: var(--wood-800); border: 1px solid var(--wood-600); border-radius: var(--radius);
+}

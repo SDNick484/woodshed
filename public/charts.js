@@ -166,7 +166,7 @@ export function barChartSvg({ bars, width, height, title = 'Bar chart', unit = '
     } else {
       out.push(`<rect class="chart-bar-empty" x="${num(x0)}" y="${num(base - 1)}" width="${num(barW)}" height="1" fill="var(--chart-grid)">${tip}</rect>`);
     }
-    if (i % every === 0 || i === bars.length - 1 && every === 1) {
+    if ((bars.length - 1 - i) % every === 0) { // the newest bar is always labelled
       out.push(`<text class="chart-text" x="${num(cx)}" y="${height - 6}" text-anchor="middle">${esc(b.label)}</text>`);
     }
   });
