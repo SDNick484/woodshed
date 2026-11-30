@@ -115,6 +115,10 @@
 
 .pr-song-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pr-song-links .pr-hint { flex: 1 1 100%; }
+.pr-song-links a.btn { text-decoration: none; }
+.pr-music { margin-top: 12px; }
+.pr-music .controls { flex-wrap: wrap; }
+.pr-music .paper { overflow-x: auto; }
 
 /* ---------- review ---------- */
 .pr-review { padding: 14px; background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); }

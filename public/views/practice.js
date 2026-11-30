@@ -4,12 +4,15 @@
 // The timing and everything else that can be pure lives in /routine.js and /practicelogic.js;
 // this file only draws the page and wires the browser (storage, Web Audio, Wake Lock).
 import { esc, h, api, onLeave, useStyles } from '/lib.js';
-import { pairKey } from '/model.js';
+import { pairKey, songParts } from '/model.js';
 import { parseChord } from '/chords.js';
 import { start, pause, resume, skip, end, tick, view as runView } from '/routine.js';
 import { Metronome, TapTempo, clampBpm } from '/metronome.js';
 import { sessionForm, localDate } from '/sessionform.js';
 import { findTabUrl } from '/tablink.js';
+import { mountMusic } from '/songmusic.js';
+import { songChordStrip } from '/fretpage.js';
+import { SCAN_RETURN_KEY } from '/views/edit.js';
 import { shortDate } from '/charts.js';
 import {
   RUN_KEY,
@@ -79,7 +82,7 @@ async function routineView(view) {
   let allExercises = [];
   let songs = [];
   let progressPairs = [];
-  const [r, latest, s, p, ex] = await Promise.all([
+  const [r, latest, s, p, ex, cfg] = await Promise.all([
     api('/routine').catch((e) => {
       loadError = e.message;
       return null;
@@ -88,7 +91,9 @@ async function routineView(view) {
     api('/songs').catch(() => []),
     api(`/progress?weeks=${PROGRESS_WEEKS}`).catch(() => null),
     api('/exercises').catch(() => []),
+    api('/config').catch(() => ({ scan: false })),
   ]);
+  const canScan = Boolean(cfg?.scan);
   template = r?.blocks ?? null;
   exercises = latest?.current_exercises ?? [];
   songs = s;
@@ -104,6 +109,15 @@ async function routineView(view) {
   let shown = 0; // index of the block whose panel is open
   let confirming = false; // the in-page "End now?" question
   let lastPhase = null; // change-test phase last drawn
+  let music = null; // the Song work block's mounted music ({ destroy }), or null
+  let musicToken = 0; // bumped on every song paint, so a slow fetch for an older pick is ignored
+
+  /** Stops and frees the Song work block's player, if any. Never touches the routine. */
+  function stopMusic() {
+    musicToken++;
+    music?.destroy();
+    music = null;
+  }
   const pairText = { a: practice?.test?.chord_a ?? '', b: practice?.test?.chord_b ?? '' }; // the pair typed in
 
   const save = () => writeJson(storage, RUN_KEY, practice);
@@ -257,7 +271,8 @@ async function routineView(view) {
     if (follow) shown = practice.run.index;
     if (metro.running && !METRONOME_KINDS.has(block.kind)) metroStop();
     paintTabs();
-    if (follow) paintPanel();
+    // A block change stops the song (spec 4.1): repaint even a Song work panel left open on purpose.
+    if (follow || music) paintPanel();
   }
 
   function finish() {
@@ -274,6 +289,7 @@ async function routineView(view) {
   }
   document.addEventListener('visibilitychange', onVisible);
   onLeave(() => {
+    stopMusic();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onVisible);
     metro.stop();
@@ -283,6 +299,7 @@ async function routineView(view) {
 
   // ------------------------------------------------------------------ idle: the template
   function paintIdle() {
+    stopMusic();
     mode = 'idle';
     if (!template) {
       body.innerHTML = `<div class="song-head"><div><h1>Practice</h1></div></div>
@@ -365,6 +382,7 @@ async function routineView(view) {
 
   // ---------------------------------------------------- panels
   function paintPanel() {
+    stopMusic();
     const panel = body.querySelector('.pr-panel');
     if (!panel) return;
     const block = practice.run.blocks[shown];
@@ -376,6 +394,7 @@ async function routineView(view) {
     paintTest(Date.now());
     paintRows();
     paintPair();
+    paintSong();
   }
 
   /** After a change test: back to idle, and ask for the count. */
@@ -542,20 +561,69 @@ async function routineView(view) {
     return `
       <label for="pr-song">Song</label>
       <select id="pr-song" data-f="song"><option value="">Pick a song…</option>${options}</select>
-      <div class="pr-song-links">${songLinks()}</div>`;
+      <div class="pr-song-links"></div>
+      <div class="pr-music"></div>`;
   }
 
+  const scanLink = (song) =>
+    canScan ? `<a class="btn" href="#/song/${song.id}/scan" data-scan-return>Scan a page</a>` : '';
+
+  /** The picked song in the Song work block: its links, then its music or the empty state. */
+  function paintSong() {
+    const box = body.querySelector('.pr-music');
+    const links = body.querySelector('.pr-song-links');
+    if (!box || !links) return;
+    stopMusic();
+    const token = musicToken;
+    let song = songs.find((x) => x.id === practice.song_id);
+    if (practice.song_id && !song) {
+      // The saved pick was deleted: start the block unpicked.
+      practice.song_id = null;
+      save();
+      const select = body.querySelector('#pr-song');
+      if (select) select.value = '';
+      song = null;
+    }
+    links.innerHTML = songLinks();
+    box.className = 'pr-music';
+    if (!song) return box.replaceChildren();
+    if (!songParts(song).length) {
+      box.innerHTML = `
+        ${song.chords?.length ? `<div class="chords-used song-chords">${songChordStrip(song.chords)}</div>` : ''}
+        <p class="pr-empty">No tab or chord sheet in Woodshed yet.</p>
+        <div class="pr-song-links">${tabLink(song)}${scanLink(song)}<a class="btn" href="#/song/${song.id}/edit">Add one</a></div>`;
+      return;
+    }
+    box.innerHTML = '<p class="pr-hint">Loading…</p>';
+    api(`/songs/${song.id}`)
+      .then((full) => {
+        if (token !== musicToken) return; // another song was picked, or the block changed
+        music = mountMusic(box, full, { compact: true });
+      })
+      .catch((e) => {
+        if (token === musicToken) box.innerHTML = `<div class="render-error">${esc(e.message)}</div>`;
+      });
+  }
+
+  const tabLink = (song) =>
+    song.tab_url
+      ? `<a class="btn" href="${esc(song.tab_url)}" target="_blank" rel="noopener">Open tab</a>`
+      : `<a class="btn" href="${esc(findTabUrl(song.title, song.artist))}" target="_blank" rel="noopener">Find tab</a>`;
+
+  /** The compact row under the picker, for a song with music; the empty state has its own buttons. */
   function songLinks() {
     const song = songs.find((s) => s.id === practice.song_id);
     if (!song) return '';
-    const tab = song.tab_url
-      ? `<a class="btn" href="${esc(song.tab_url)}" target="_blank" rel="noopener">Open tab</a>`
-      : `<a class="btn" href="${esc(findTabUrl(song.title, song.artist))}" target="_blank" rel="noopener">Find tab</a>`;
-    return `${tab}<a class="btn" href="#/song/${song.id}">Song page</a><span class="pr-hint">The timer keeps running while you are away.</span>`;
+    const row = songParts(song).length
+      ? `<a class="btn" href="#/song/${song.id}">Song page</a>${tabLink(song)}${scanLink(song)}`
+      : '';
+    return `${row}<span class="pr-hint">The timer keeps running while you are away.</span>`;
   }
+
 
   // ------------------------------------------------------------------ review
   function paintReview() {
+    stopMusic();
     mode = 'review';
     const init = reviewInitial(practice, { now: Date.now(), today: localDate(), exercises: allExercises.length ? allExercises : exercises, strumPattern: strum.pattern });
     const done = practice.run.spent.every((ms, i) => ms >= practice.run.blocks[i].minutes * 60_000);
@@ -724,6 +792,11 @@ async function routineView(view) {
     }
   });
 
+  // A scan started from Song work comes back here once it is saved or discarded.
+  el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-scan-return]')) sessionStorage.setItem(SCAN_RETURN_KEY, '#/practice');
+  });
+
   el.addEventListener('input', (e) => {
     const t = e.target;
     if (t.dataset.reached) {
@@ -746,7 +819,7 @@ async function routineView(view) {
     else if (t.dataset.f === 'song') {
       practice.song_id = t.value ? Number(t.value) : null;
       save();
-      body.querySelector('.pr-song-links').innerHTML = songLinks();
+      paintSong();
     }
   });
 
