@@ -25,6 +25,7 @@ import {
   addBlock,
   removeBlock,
   missingKinds,
+  pairDiagrams,
 } from '../public/practicelogic.js';
 import { start, tick, end, skip } from '../public/routine.js';
 
@@ -310,4 +311,41 @@ test('settings helpers: move, add a missing kind, remove', () => {
   assert.deepEqual(addBlock(fewer, 'changes').at(-1), { kind: 'changes', label: 'Chord changes', minutes: 8 });
   assert.deepEqual(addBlock(blocks, 'changes'), blocks, 'a kind already there is not added again');
   assert.deepEqual(removeBlock([blocks[0]], 0), [blocks[0]], 'the last block stays');
+});
+
+// ---- chord diagrams for the pair being practised
+
+const figures = (html) => html.match(/<figure[\s\S]*?<\/figure>/g) ?? [];
+
+test('pairDiagrams draws one chord box per chord, named, with the root marked', () => {
+  const figs = figures(pairDiagrams('G', 'C'));
+  assert.equal(figs.length, 2);
+  assert.match(figs[0], /<figcaption>G<\/figcaption>/);
+  assert.match(figs[1], /<figcaption>C<\/figcaption>/);
+  for (const f of figs) {
+    assert.match(f, /<svg class="chord-box"/);
+    assert.match(f, /class="cb-dot root"/);
+  }
+});
+
+test('pairDiagrams uses the open shape first', () => {
+  // Open G: 3 2 0 0 0 3, so the low E dot sits on fret 3 and there is no "fr" label.
+  const [g] = figures(pairDiagrams('G', 'C'));
+  assert.doesNotMatch(g, /cb-base/);
+  assert.equal((g.match(/class="cb-open"/g) ?? []).length, 3);
+});
+
+test('pairDiagrams leaves out a chord it does not know', () => {
+  const figs = figures(pairDiagrams('G', 'Hx'));
+  assert.equal(figs.length, 1);
+  assert.match(figs[0], /<figcaption>G<\/figcaption>/);
+});
+
+test('pairDiagrams is empty while both boxes are blank or unknown', () => {
+  assert.equal(pairDiagrams('', ''), '');
+  assert.equal(pairDiagrams('  ', 'nope'), '');
+});
+
+test('pairDiagrams trims what was typed', () => {
+  assert.match(pairDiagrams(' Em ', ''), /<figcaption>Em<\/figcaption>/);
 });

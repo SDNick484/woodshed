@@ -5,3 +5,6 @@ data/
 *.db-shm
 .env
 deploy/deploy.env
+
+# Brainstorming mockups (superpowers visual companion)
+.superpowers/
