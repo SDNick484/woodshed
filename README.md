@@ -33,6 +33,20 @@ play them back slowly with a moving cursor.
   - *Find the notes*: every G on the neck, or a quiz ("fret 7 on the A string?").
 - **Chord diagrams on song pages** for every chord in a chord sheet. They follow the
   transpose buttons, spelled for the new key (Ab, not G#).
+- **Tab links**: a song with a saved link shows **Open tab**; one without shows **Find tab**,
+  a search for the title and artist. Woodshed never fetches the tab site itself.
+- **Lessons**: notes per lesson date, the songs to work on (saving a lesson moves queued
+  songs to Learning) and exercises with target tempos. The latest lesson's exercises are the
+  current ones.
+- **Daily practice routine** (`#/practice`): a timed routine of up to four blocks (warm-up,
+  chord changes, strumming, song work; 5/8/7/10 minutes by default, editable). A chime and
+  auto-advance at each block end, a metronome with tap tempo, one-minute chord-change tests
+  with last time's count, and a prefilled log entry at the end. The timer runs on the wall
+  clock and is saved in the browser, so a locked phone or a reload resumes at the right block
+  and second; the screen stays on where Wake Lock is available.
+- **Practice log** (`#/log`): sessions with minutes, song, chord-change counts and tempos,
+  plus charts for minutes per week, one-minute changes per chord pair and tempo per exercise
+  against its target.
 - Works on a phone (installable as a home-screen app) and on a laptop.
 
 Three original practice pieces are seeded on first run so the library isn't empty,
@@ -104,7 +118,12 @@ public/app.js        Hash router: explicit routes, then /views/<name>.js by conv
 public/views/        One module per page (library, song, edit, scan, practice, log, lessons)
 public/lib.js        DOM and fetch helpers shared by the views
 public/model.js      Statuses, tags, lesson-day and chord-pair helpers (browser and server)
-public/metronome.js  Click metronome for chord sheets
+public/metronome.js  Metronome (accents, tap tempo) for chord sheets and the routine
+public/routine.js    Routine timer: a pure wall-clock state machine with catch-up
+public/practicelogic.js  Practice page helpers: saved run, pair suggestions, review prefill
+public/sessionform.js    Practice session form shared by the log and the routine
+public/charts.js     SVG chart helpers for the log (scales, ticks, line and bar charts)
+public/tablink.js    Open tab / Find tab link helpers
 public/chords.js     Chord theory: name parsing, open/barre/power shapes, transposing
 public/fretboard.js  SVG neck and chord-box drawing
 public/fretpage.js   Fretboard page (chords, power chords, notes quiz)
@@ -133,6 +152,29 @@ POST   /api/scan              { image: base64 JPEG/PNG/WebP, hint: "auto"|"alpha
                               → { draft, photo, uncertain[], errors[], warnings[], repaired, model, usage }
 GET    /api/photos/:name      original photo
 GET    /api/config            { scan: bool, model, lessonDay: 0-6 | null }
+GET    /api/lessons           newest first: { id, date, notes, songs[], exercises[], created_at, updated_at }
+GET    /api/lessons/latest    { lesson | null, current_exercises: [{ id, name, details, target_bpm,
+                                best_bpm, best_date }] }
+POST   /api/lessons           { date, notes?, songs: [{ song_id } | { title, artist }],
+                                exercises: [({ exercise_id } | { name, details? }) & { target_bpm? }] }
+GET    /api/lessons/:id       one lesson
+PUT    /api/lessons/:id       same shape; omitted fields keep their values
+DELETE /api/lessons/:id       its songs and exercises stay
+GET    /api/exercises         [{ id, name, details, current }]
+GET    /api/sessions?since=&until=&limit=
+                              newest first (limit 50, at most 500): { id, date, minutes, song, notes,
+                                source, changes: [{ chord_a, chord_b, count, pair }],
+                                tempos: [{ exercise_id, name, bpm }], created_at }
+POST   /api/sessions          { date, minutes, song_id?, notes?, source?: routine | manual | mcp,
+                                changes?: [{ chord_a, chord_b, count }], tempos?: [{ exercise_id, bpm }] }
+GET    /api/sessions/:id      one session
+PUT    /api/sessions/:id      same shape; replaces its changes and tempos
+DELETE /api/sessions/:id
+GET    /api/progress?weeks=12 { weeks: [{ week_start, minutes }], pairs: [{ pair, label, points }],
+                                exercises: [{ id, name, target_bpm, points }] }
+GET    /api/routine           { blocks: [{ kind, label, minutes }] } in order
+PUT    /api/routine           same shape: 1-4 blocks, each kind (warmup, changes, strumming, song)
+                                at most once, label 1-40 characters, minutes 1-60
 ```
 
 ## Run locally
@@ -243,8 +285,8 @@ docker compose up -d --build     # data in the woodshed-data volume
 - [ ] Multi-page scans (several photos → one song).
 - [x] **Fretboard visualizer**: chord diagrams, full-neck views with finger/note/interval
       labels, power-chord explorer, note-finding quiz.
-- [ ] **Chord-change trainer**: one-minute changes per chord pair, with a score history.
-- [ ] **Practice log**: BPM per song over time.
+- [x] **Chord-change trainer**: one-minute changes per chord pair, with a score history.
+- [x] **Practice log**: BPM per song over time.
 - [ ] Import chords-over-words text (ChordSheetJS `ChordsOverWordsParser`).
 
 ## License
