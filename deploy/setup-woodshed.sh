@@ -13,8 +13,11 @@
 #   WOODSHED_REF=main              branch or tag to deploy
 #   e.g.  wget -qO- .../setup-woodshed.sh | ANTHROPIC_API_KEY=sk-ant-... sh
 #
-# Safe to re-run: keeps your database, photos and /etc/conf.d/woodshed.
+# Safe to re-run: keeps your database, photos and /etc/conf.d/woodshed, and only
+# appends settings that conf.d doesn't have yet.
 # Tip: take a Proxmox snapshot of the container first (pct snapshot <ctid> pre-woodshed).
+# An update that changes the database schema also writes a copy of the old database
+# next to it (woodshed.db.pre-v2) before migrating.
 set -eu
 
 REPO_URL="https://github.com/SDNick484/woodshed.git"
@@ -30,6 +33,16 @@ NODE_MIN_MINOR=5
 say()  { printf '\033[1;33m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# add_setting CONF KEY DEFAULT COMMENT
+# Appends "# COMMENT" and KEY=DEFAULT to CONF, but only when no line there starts
+# with KEY=, so a value you set is never touched.
+add_setting() {
+  if ! grep -q "^$2=" "$1"; then
+    printf '\n# %s\n%s=%s\n' "$4" "$2" "$3" >>"$1"
+    ok "added $2 to $1"
+  fi
+}
 
 # When piped into sh, the script itself is on stdin, so every command that
 # might read stdin gets </dev/null.
@@ -104,7 +117,8 @@ say "Installing Node dependencies"
 ok "node_modules ready"
 
 say "Running self-tests"
-if (cd "$APP_DIR" && node --test test/*.test.js >/tmp/woodshed-test.log 2>&1 </dev/null); then
+if (cd "$APP_DIR" && node --experimental-sqlite --disable-warning=ExperimentalWarning \
+      --test test/*.test.js >/tmp/woodshed-test.log 2>&1 </dev/null); then
   ok "$(sed -n 's/^# pass //p' /tmp/woodshed-test.log) tests passed"
   rm -f /tmp/woodshed-test.log
 else
@@ -125,6 +139,9 @@ else
 fi
 chown root:root "$CONF"
 chmod 0600 "$CONF" # holds the API key
+
+# Settings added after the first release; existing values are left alone.
+add_setting "$CONF" WOODSHED_LESSON_DAY "" "Lesson weekday, e.g. tue; empty = today"
 
 if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
   if grep -q '^ANTHROPIC_API_KEY=' "$CONF"; then

@@ -87,11 +87,11 @@ label { display: block; font-size: .85rem; color: var(--cream-dim); margin-botto
 
 .tag { display: inline-block; font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: var(--wood-700); color: var(--cream-dim); text-transform: uppercase; letter-spacing: .05em; }
 .tag.status-learning    { background: color-mix(in srgb, var(--learning) 25%, transparent);    color: #f2c08f; }
-.tag.status-practicing  { background: color-mix(in srgb, var(--practicing) 25%, transparent);  color: #b4d3e6; }
-.tag.status-comfortable { background: color-mix(in srgb, var(--comfortable) 25%, transparent); color: #c3dcb5; }
+.tag.status-bring_to_lesson { background: color-mix(in srgb, var(--practicing) 25%, transparent);  color: #b4d3e6; }
+.tag.status-playable    { background: color-mix(in srgb, var(--comfortable) 25%, transparent); color: #c3dcb5; }
 [data-status=learning]    { --status-color: var(--learning); }
-[data-status=practicing]  { --status-color: var(--practicing); }
-[data-status=comfortable] { --status-color: var(--comfortable); }
+[data-status=bring_to_lesson] { --status-color: var(--practicing); }
+[data-status=playable]    { --status-color: var(--comfortable); }
 
 .empty { text-align: center; color: var(--wood-400); padding: 40px 16px; }
 
@@ -320,8 +320,11 @@ label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 .chords-used .box-card { flex: 0 0 auto; }
 
 @media (max-width: 560px) {
+  .top-actions { gap: 6px; }
   .top-actions .lbl { display: none; }
   .top-actions .btn { min-width: 42px; }
+  /* Six nav buttons leave no room for the name on a phone; the logo still links home. */
+  .brand span { display: none; }
   .fb-chord-name { font-size: 1.6rem; }
   .fb-search { flex-basis: 100%; }
 }

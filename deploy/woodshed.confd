@@ -16,3 +16,6 @@ WOODSHED_PUBLIC_HOST=
 # This file holds a secret: chmod 600 /etc/conf.d/woodshed
 ANTHROPIC_API_KEY=
 # WOODSHED_MODEL=claude-sonnet-5-5   # default: claude-opus-5-5
+
+# Lesson weekday, e.g. tue; empty = today
+WOODSHED_LESSON_DAY=

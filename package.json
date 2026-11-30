@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node --experimental-sqlite --disable-warning=ExperimentalWarning src/server.js",
     "dev": "node --experimental-sqlite --disable-warning=ExperimentalWarning --watch src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --experimental-sqlite --disable-warning=ExperimentalWarning --test test/*.test.js"
   },
   "license": "MIT",
   "dependencies": {
