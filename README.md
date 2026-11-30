@@ -10,8 +10,9 @@ play them back slowly with a moving cursor.
 ## Features
 
 - **Song library** with search and a status per song: Queued, Bring to lesson, Learning,
-  Playable or Mastered. A song can be just a title on the queue; the tab or chord sheet
-  is optional. Songs also carry tracks and styles (free-text tags, filterable), the
+  Playable or Mastered. A song can be just a title on the queue, or have a tab, a chord
+  sheet, or both (a riff in tab plus chords over the lyrics, say); with both, a **Tab /
+  Chords** switch picks one, opening on the tab. Songs also carry tracks and styles (free-text tags, filterable), the
   chords they use, and an `https://` link to a tab elsewhere.
 - **Tabs in [alphaTex](https://alphatab.net/docs/alphatex/introduction)**, rendered by
   [alphaTab](https://alphatab.net) with playback, a moving cursor, speed control
@@ -41,7 +42,10 @@ play them back slowly with a moving cursor.
 - **Daily practice routine** (`#/practice`): a timed routine of up to four blocks (warm-up,
   chord changes, strumming, song work; 5/8/7/10 minutes by default, editable). A chime and
   auto-advance at each block end, a metronome with tap tempo, one-minute chord-change tests
-  with last time's count, and a prefilled log entry at the end. The timer runs on the wall
+  with last time's count, the two chords' diagrams, and a prefilled log entry at the end.
+  **Song work** shows the picked song right in the block: its tab player or chord sheet and
+  its chord diagrams, or **Find tab**, **Scan a page** and **Add one** when it has neither.
+  Playback stops when the block changes or the routine ends. The timer runs on the wall
   clock and is saved in the browser, so a locked phone or a reload resumes at the right block
   and second; the screen stays on where Wake Lock is available.
 - **Practice log** (`#/log`): sessions with minutes, song, chord-change counts and tempos,
@@ -65,7 +69,13 @@ Tap **Scan**, say whether the page is tab or chords (or "not sure"), and take a 
    it doesn't parse, or a bar has too many beats, Claude gets the exact errors
    back and fixes them once.
 4. You review it next to the photo, with live preview and bar-length warnings,
-   then save. The original photo stays attached to the song.
+   then save. The original photo stays attached to that tab or chord sheet.
+
+**Scan a page** on a song's page (or in the routine's Song work block) adds the scan to
+that song instead of making a new one: a tab fills its tab, chords fill its chord sheet,
+and the rest of the song stays as it is. The scan's notes go after yours, under "From the
+scanned tab:", its tempo is used only if the song has none, and the review warns you when
+it would replace a tab or chord sheet the song already has.
 
 Beginner tab usually has no rhythm written down, so Claude defaults to quarter
 notes and says so in the practice notes.
@@ -138,15 +148,20 @@ deploy/         OpenRC service + conf.d for an Alpine LXC
 
 ```
 GET    /api/songs?q=&status=&track=&style=
-                              list: songs without body, plus has_body and has_photo
+                              list: songs without tab and sheet, plus has_tab, has_sheet and has_photo
 GET    /api/songs/:id         full song: { id, title, artist, status, tracks[], styles[], chords[],
-                                tab_url, format, body, bpm, notes, photo, created_at, updated_at }
+                                tab_url, tab, sheet, tab_photo, sheet_photo, bpm, notes,
+                                created_at, updated_at }
+                              tab is alphaTex and sheet ChordPro; either or both may be empty
 POST   /api/songs             { title, artist?, status?, tracks?, styles?, chords?, tab_url?,
-                                format?, body?, bpm?, notes?, photo? }
+                                tab?, sheet?, tab_photo?, sheet_photo?, bpm?, notes? }
                               status: queued (default) | bring_to_lesson | learning | playable | mastered
-                              format is needed only with a body; chords must be names Woodshed knows
-PUT    /api/songs/:id         same shape; omit photo, tracks, styles, chords or tab_url to keep them
-DELETE /api/songs/:id         also deletes its photo and tags
+                              chords must be names Woodshed knows; a tab or sheet that doesn't
+                              parse is still saved. format or body (the pre-v3 fields) is a 400
+PUT    /api/songs/:id         same shape; omit tab, sheet, a photo, tracks, styles, chords or
+                                tab_url to keep it. A replaced photo's file is deleted; clearing
+                                a part keeps its photo
+DELETE /api/songs/:id         also deletes its photos and tags
 GET    /api/tags              { tracks[], styles[] }: the starting values plus every tag in use
 POST   /api/scan              { image: base64 JPEG/PNG/WebP, hint: "auto"|"alphatex"|"chordpro" }
                               → { draft, photo, uncertain[], errors[], warnings[], repaired, model, usage }
@@ -268,6 +283,21 @@ rc-service woodshed stop
 cd /var/lib/woodshed && rm -f woodshed.db-wal woodshed.db-shm
 cp woodshed.db.pre-v2 woodshed.db && chown woodshed:woodshed woodshed.db
 ```
+
+### Upgrading to separate tab and chord sheet parts (v3)
+
+The first start after this update migrates the database once more. A song's music used to be
+one body in one format; now a song has a tab, a chord sheet, both or neither, each with its own
+original photo:
+
+- An alphaTex body becomes the song's tab and its photo the tab's photo.
+- A ChordPro body becomes the song's chord sheet and its photo the chord sheet's photo.
+- A photo on a song with no body is kept as the tab's photo.
+
+It works exactly like the v2 step: a copy of the old database is written to
+`/var/lib/woodshed/woodshed.db.pre-v3` first (an existing backup is never overwritten), the
+migration runs in one transaction, and a failure leaves the database as it was and keeps the
+service from starting. To roll back, follow the v2 steps above with `woodshed.db.pre-v3`.
 
 ### Backups
 

@@ -26,6 +26,7 @@ import {
   removeBlock,
   missingKinds,
   pairDiagrams,
+  songWorkLayout,
 } from '../public/practicelogic.js';
 import { start, tick, end, skip } from '../public/routine.js';
 
@@ -348,4 +349,26 @@ test('pairDiagrams is empty while both boxes are blank or unknown', () => {
 
 test('pairDiagrams trims what was typed', () => {
   assert.match(pairDiagrams(' Em ', ''), /<figcaption>Em<\/figcaption>/);
+});
+
+// ---- what the Song work block shows for the picked song (spec 4.1)
+
+test('songWorkLayout: no song picked shows nothing', () => {
+  assert.equal(songWorkLayout(null), null);
+});
+
+test('songWorkLayout: every picked song keeps Song page and the tab link under the picker', () => {
+  // The spec's anti-goal: a song with no music must not be slower to use than before.
+  for (const song of [{ id: 1, has_tab: false, has_sheet: false }, { id: 2, has_tab: true, has_sheet: false }]) {
+    assert.deepEqual(songWorkLayout(song).links, ['song', 'tab'], `song ${song.id}`);
+  }
+});
+
+test('songWorkLayout: Scan a page joins the row only when scanning is set up', () => {
+  assert.deepEqual(songWorkLayout({ id: 1, has_tab: true }, { canScan: true }).links, ['song', 'tab', 'scan']);
+});
+
+test('songWorkLayout: music when the song has a part; otherwise the empty state offers Add one', () => {
+  assert.deepEqual(songWorkLayout({ id: 1, has_sheet: true }), { links: ['song', 'tab'], music: true, empty: null });
+  assert.deepEqual(songWorkLayout({ id: 1, has_tab: false, has_sheet: false }), { links: ['song', 'tab'], music: false, empty: ['add'] });
 });

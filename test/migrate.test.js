@@ -11,6 +11,7 @@ import { SEED_QUEUE, SEED_SONGS } from '../src/seed.js';
 import { parseChord } from '../public/chords.js';
 
 const V1_SQL = readFileSync(new URL('./fixtures/v1.sql', import.meta.url), 'utf8');
+const V2_SQL = readFileSync(new URL('./fixtures/v2.sql', import.meta.url), 'utf8');
 
 // The same table before the photo column existed.
 const V1_NO_PHOTO_SQL = `
@@ -41,6 +42,7 @@ function makeDb(dir, sql, name = 'woodshed.db') {
 
 const version = (db) => db.prepare('PRAGMA user_version').get().user_version;
 const rows = (db, sql, ...args) => db.prepare(sql).all(...args).map((r) => ({ ...r }));
+const columns = (db, table) => rows(db, `PRAGMA table_info(${table})`).map((c) => c.name);
 const tagsOf = (db, id, kind) =>
   rows(db, 'SELECT tag FROM song_tags WHERE song_id = ? AND kind = ? ORDER BY tag', id, kind).map((r) => r.tag);
 
@@ -54,23 +56,29 @@ function snapshot(db) {
   return { version: version(db), tables, data };
 }
 
-test('schema version is 2', () => {
-  assert.equal(SCHEMA_VERSION, 2);
+test('schema version is 3', () => {
+  assert.equal(SCHEMA_VERSION, 3);
 });
 
-test('new database ends at v2 with practice pieces and the seed queue', (t) => {
+test('new database ends at v3 with practice pieces and the seed queue', (t) => {
   const db = openDb(tempDir(t));
   t.after(() => db.close());
-  assert.equal(version(db), 2);
+  assert.equal(version(db), 3);
 
-  const practice = rows(db, "SELECT status FROM songs WHERE artist = 'Practice'");
+  const practice = rows(db, "SELECT title, status, tab, sheet FROM songs WHERE artist = 'Practice' ORDER BY id");
   assert.equal(practice.length, SEED_SONGS.length);
   assert.equal(practice.length, 3);
   assert.ok(practice.every((s) => s.status === 'learning'));
+  // Each seeded piece keeps its music in the part matching its old format.
+  for (const [i, seed] of SEED_SONGS.entries()) {
+    const [has, empty] = seed.format === 'alphatex' ? ['tab', 'sheet'] : ['sheet', 'tab'];
+    assert.equal(practice[i][has], seed.body, `${seed.title} ${has}`);
+    assert.equal(practice[i][empty], '', `${seed.title} ${empty}`);
+  }
 
   const queued = rows(db, "SELECT * FROM songs WHERE status = 'queued'");
   assert.equal(queued.length, 18);
-  assert.ok(queued.every((s) => s.format === null && s.body === '' && s.tab_url === null));
+  assert.ok(queued.every((s) => s.tab === '' && s.sheet === '' && s.tab_url === null && s.tab_photo === null));
 
   const zombie = rows(db, "SELECT * FROM songs WHERE title = 'Zombie'");
   assert.equal(zombie.length, 1);
@@ -104,8 +112,8 @@ test('v1 database maps statuses and keeps everything else', (t) => {
   const before = rows(db, 'SELECT * FROM songs ORDER BY id');
 
   const result = migrate(db, { dataFile: file });
-  assert.deepEqual(result, { from: 0, to: 2, backup: `${file}.pre-v2` });
-  assert.equal(version(db), 2);
+  assert.deepEqual(result, { from: 0, to: 3, backup: `${file}.pre-v3` });
+  assert.equal(version(db), 3);
 
   const after = rows(db, 'SELECT * FROM songs WHERE id IN (1, 2, 3, 5) ORDER BY id');
   assert.deepEqual(
@@ -114,17 +122,24 @@ test('v1 database maps statuses and keeps everything else', (t) => {
   );
   for (const [i, old] of before.entries()) {
     const s = after[i];
-    for (const k of ['id', 'title', 'artist', 'body', 'bpm', 'notes', 'photo', 'created_at', 'updated_at']) {
+    for (const k of ['id', 'title', 'artist', 'bpm', 'notes', 'created_at', 'updated_at']) {
       assert.equal(s[k], old[k], `song ${old.id} ${k}`);
     }
+    // The body lands in the part its format names; an empty body in neither.
+    const part = old.body === '' ? null : old.format === 'alphatex' ? 'tab' : 'sheet';
+    assert.equal(s.tab, part === 'tab' ? old.body : '', `song ${old.id} tab`);
+    assert.equal(s.sheet, part === 'sheet' ? old.body : '', `song ${old.id} sheet`);
+    // The photo goes with the chord sheet only when there is one; otherwise with the tab.
+    assert.equal(s.sheet_photo, part === 'sheet' ? old.photo : null, `song ${old.id} sheet_photo`);
+    assert.equal(s.tab_photo, part === 'sheet' ? null : old.photo, `song ${old.id} tab_photo`);
     assert.equal(s.chords, '');
     assert.equal(s.tab_url, null);
   }
   assert.equal(after[1].bpm, null);
-  assert.equal(after[1].photo, '0f8fad5b-d9cb-469f-a165-70867728950e.jpg');
-  assert.equal(after[0].format, 'chordpro');
-  assert.equal(after[1].format, 'alphatex');
-  assert.equal(after[2].format, null, 'empty body has no format');
+  assert.equal(after[1].tab_photo, '0f8fad5b-d9cb-469f-a165-70867728950e.jpg');
+  assert.notEqual(after[0].sheet, '');
+  assert.notEqual(after[1].tab, '');
+  assert.equal(after[2].tab + after[2].sheet, '', 'empty body has no part');
 
   // Deleted ids stay retired: the seed songs come after the old sequence.
   const minSeed = db.prepare("SELECT min(id) AS id FROM songs WHERE status = 'queued'").get().id;
@@ -140,11 +155,11 @@ test('v1 database without the photo column migrates', (t) => {
   const file = makeDb(dir, V1_NO_PHOTO_SQL);
   const db = new DatabaseSync(file);
   t.after(() => db.close());
-  assert.deepEqual(migrate(db, { dataFile: file }), { from: 0, to: 2, backup: `${file}.pre-v2` });
-  const old = rows(db, "SELECT title, status, photo FROM songs WHERE status != 'queued' ORDER BY id");
+  assert.deepEqual(migrate(db, { dataFile: file }), { from: 0, to: 3, backup: `${file}.pre-v3` });
+  const old = rows(db, "SELECT title, status, tab, sheet, tab_photo FROM songs WHERE status != 'queued' ORDER BY id");
   assert.deepEqual(old, [
-    { title: 'Old one', status: 'learning', photo: null },
-    { title: 'Older one', status: 'playable', photo: null },
+    { title: 'Old one', status: 'learning', tab: '0.6.4', sheet: '', tab_photo: null },
+    { title: 'Older one', status: 'playable', tab: '', sheet: '[G]x', tab_photo: null },
   ]);
 });
 
@@ -156,24 +171,24 @@ test('backup is written before migrating and never overwritten', (t) => {
   db.close();
 
   // The backup is the old file, untouched.
-  const backup = new DatabaseSync(`${file}.pre-v2`);
+  const backup = new DatabaseSync(`${file}.pre-v3`);
   assert.equal(version(backup), 0);
   assert.deepEqual(
     rows(backup, 'SELECT status FROM songs ORDER BY id').map((r) => r.status),
     ['learning', 'practicing', 'comfortable', 'learning']
   );
   backup.close();
-  const firstBackup = readFileSync(`${file}.pre-v2`);
+  const firstBackup = readFileSync(`${file}.pre-v3`);
 
   // A second v1 file with the same name: the existing backup is kept, the new one gets a suffix.
-  for (const f of readdirSync(dir)) if (!f.includes('.pre-v2')) rmSync(path.join(dir, f));
+  for (const f of readdirSync(dir)) if (!f.includes('.pre-v3')) rmSync(path.join(dir, f));
   makeDb(dir, V1_NO_PHOTO_SQL);
   db = new DatabaseSync(file);
   const { backup: second } = migrate(db, { dataFile: file });
   db.close();
-  assert.match(path.basename(second), /^woodshed\.db\.pre-v2-\d+$/);
+  assert.match(path.basename(second), /^woodshed\.db\.pre-v3-\d+$/);
   assert.ok(existsSync(second));
-  assert.deepEqual(readFileSync(`${file}.pre-v2`), firstBackup);
+  assert.deepEqual(readFileSync(`${file}.pre-v3`), firstBackup);
   const b2 = new DatabaseSync(second);
   assert.equal(b2.prepare('SELECT count(*) AS n FROM songs').get().n, 2);
   b2.close();
@@ -183,8 +198,8 @@ test('a brand-new database gets no backup', (t) => {
   const dir = tempDir(t);
   const db = new DatabaseSync(path.join(dir, 'woodshed.db'));
   t.after(() => db.close());
-  assert.deepEqual(migrate(db, { dataFile: path.join(dir, 'woodshed.db') }), { from: 0, to: 2, backup: null });
-  assert.deepEqual(readdirSync(dir).filter((f) => f.includes('pre-v2')), []);
+  assert.deepEqual(migrate(db, { dataFile: path.join(dir, 'woodshed.db') }), { from: 0, to: 3, backup: null });
+  assert.deepEqual(readdirSync(dir).filter((f) => f.includes('pre-v3')), []);
 });
 
 test('seed skips songs already present, any case', (t) => {
@@ -210,17 +225,17 @@ test('second open is a no-op', (t) => {
   const count = db.prepare('SELECT count(*) AS n FROM songs').get().n;
   const tags = db.prepare('SELECT count(*) AS n FROM song_tags').get().n;
   db.close();
-  const filesAfterFirst = readdirSync(dir).filter((f) => f.includes('pre-v2'));
-  assert.deepEqual(filesAfterFirst, ['woodshed.db.pre-v2']);
+  const filesAfterFirst = readdirSync(dir).filter((f) => f.includes('pre-v3'));
+  assert.deepEqual(filesAfterFirst, ['woodshed.db.pre-v3']);
 
   db = openDb(dir);
   t.after(() => db.close());
-  assert.equal(version(db), 2);
+  assert.equal(version(db), 3);
   assert.equal(db.prepare('SELECT count(*) AS n FROM songs').get().n, count);
   assert.equal(db.prepare('SELECT count(*) AS n FROM song_tags').get().n, tags);
   assert.equal(db.prepare('SELECT count(*) AS n FROM routine_blocks').get().n, 4);
-  assert.deepEqual(readdirSync(dir).filter((f) => f.includes('pre-v2')), filesAfterFirst);
-  assert.deepEqual(migrate(db, { dataFile: path.join(dir, 'woodshed.db') }), { from: 2, to: 2, backup: null });
+  assert.deepEqual(readdirSync(dir).filter((f) => f.includes('pre-v3')), filesAfterFirst);
+  assert.deepEqual(migrate(db, { dataFile: path.join(dir, 'woodshed.db') }), { from: 3, to: 3, backup: null });
 });
 
 test('failed migration leaves the file unchanged', (t) => {
@@ -231,7 +246,7 @@ test('failed migration leaves the file unchanged', (t) => {
     const before = snapshot(db);
     assert.throws(
       () => migrate(db, { dataFile: file, _failAfterSongs: true }),
-      /^Error: database migration to v2 failed: .+; nothing was changed$/
+      /^Error: database migration to v3 failed: .+; nothing was changed$/
     );
     assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
     db.close();
@@ -244,19 +259,19 @@ test('failed migration leaves the file unchanged', (t) => {
 
     // The app's next start migrates it normally (the first backup is kept).
     db = openDb(dir);
-    assert.equal(version(db), 2);
+    assert.equal(version(db), 3);
     db.close();
-    assert.equal(readdirSync(dir).filter((f) => f.includes('pre-v2')).length, 2);
+    assert.equal(readdirSync(dir).filter((f) => f.includes('pre-v3')).length, 2);
   }
 });
 
 test('openDb refuses a database it cannot migrate, and closes it', (t) => {
   const dir = tempDir(t);
-  makeDb(dir, 'CREATE TABLE songs (id INTEGER PRIMARY KEY); PRAGMA user_version = 3;');
-  assert.throws(() => openDb(dir), /schema v3.*newer than this version of Woodshed/);
-  // Still at v3 and not locked: it can be opened again.
+  makeDb(dir, 'CREATE TABLE songs (id INTEGER PRIMARY KEY); PRAGMA user_version = 4;');
+  assert.throws(() => openDb(dir), /schema v4.*newer than this version of Woodshed/);
+  // Still at v4 and not locked: it can be opened again.
   const db = new DatabaseSync(path.join(dir, 'woodshed.db'));
-  assert.equal(version(db), 3);
+  assert.equal(version(db), 4);
   db.close();
 });
 
@@ -288,4 +303,87 @@ test('v2 foreign keys: deleting a song nulls sessions and cascades links', (t) =
   assert.equal(db.prepare('SELECT count(*) AS n FROM song_tags WHERE song_id = ?').get(song).n, 0);
   assert.throws(() => db.exec('DELETE FROM exercises WHERE id = 1'), /FOREIGN KEY/);
   assert.throws(() => db.exec("INSERT INTO exercises (name) VALUES ('spider')"), /UNIQUE/);
+});
+
+// ---- v2 -> v3: a song's tab and chord sheet become separate parts
+
+/** A v2 database from test/fixtures/v2.sql, opened raw (not migrated). */
+function loadV2(t) {
+  const dir = tempDir(t);
+  const file = makeDb(dir, V2_SQL);
+  const db = new DatabaseSync(file);
+  t.after(() => db.close());
+  return { dir, file, db };
+}
+
+test('v2 database moves each body and photo to its part', (t) => {
+  const { file, db } = loadV2(t);
+  assert.equal(version(db), 2);
+  assert.deepEqual(migrate(db, { dataFile: file }), { from: 2, to: 3, backup: `${file}.pre-v3` });
+  const by = Object.fromEntries(rows(db, 'SELECT * FROM songs').map((r) => [r.title, r]));
+  assert.match(by['Fixture tab'].tab, /0\.6\.4/);
+  assert.equal(by['Fixture tab'].sheet, '');
+  assert.equal(by['Fixture tab'].tab_photo, 'tab.jpg');
+  assert.equal(by['Fixture tab'].sheet_photo, null);
+  assert.equal(by['Fixture sheet'].sheet, '[G]la [C]la');
+  assert.equal(by['Fixture sheet'].tab, '');
+  assert.equal(by['Fixture sheet'].sheet_photo, 'sheet.jpg');
+  assert.equal(by['Fixture sheet'].tab_photo, null);
+  assert.equal(by['Fixture photo only'].tab_photo, 'lone.jpg'); // spec 3: no body -> tab_photo
+  assert.equal(by['Fixture photo only'].tab + by['Fixture photo only'].sheet, '');
+  assert.equal(by['Fixture nothing'].tab_photo, null);
+  assert.equal(by['Fixture nothing'].sheet_photo, null);
+  assert.deepEqual(tagsOf(db, by['Fixture tab'].id, 'track'), ['fixture']);
+  // The seeded practice pieces come through with their exact text, in the right part.
+  for (const seed of SEED_SONGS) {
+    const [has, empty] = seed.format === 'alphatex' ? ['tab', 'sheet'] : ['sheet', 'tab'];
+    assert.equal(by[seed.title][has], seed.body, seed.title);
+    assert.equal(by[seed.title][empty], '', seed.title);
+  }
+  for (const gone of ['format', 'body', 'photo']) assert.ok(!columns(db, 'songs').includes(gone), gone);
+  // The seed queue is not inserted twice.
+  assert.equal(db.prepare("SELECT count(*) AS n FROM songs WHERE title = 'Zombie'").get().n, 1);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+});
+
+test('v2 -> v3 keeps ids and the AUTOINCREMENT high-water mark', (t) => {
+  const { file, db } = loadV2(t);
+  const cols = 'id, title, status, chords, tab_url, created_at, updated_at';
+  const before = rows(db, `SELECT ${cols} FROM songs ORDER BY id`);
+  const seq = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'songs'").get().seq;
+  const maxId = db.prepare('SELECT max(id) AS id FROM songs').get().id;
+  assert.ok(seq > maxId, 'the fixture deleted its last song');
+  migrate(db, { dataFile: file });
+  assert.deepEqual(rows(db, `SELECT ${cols} FROM songs ORDER BY id`), before);
+  const id = Number(db.prepare("INSERT INTO songs (title) VALUES ('After')").run().lastInsertRowid);
+  assert.ok(id > seq, `new id ${id} after the old sequence ${seq}`);
+});
+
+test('v2 -> v3 writes woodshed.db.pre-v3 first', (t) => {
+  const { file, db } = loadV2(t);
+  migrate(db, { dataFile: file });
+  const backup = new DatabaseSync(`${file}.pre-v3`);
+  assert.equal(version(backup), 2);
+  assert.ok(columns(backup, 'songs').includes('body'));
+  backup.close();
+});
+
+test('failed v2 -> v3 migration leaves the file unchanged', (t) => {
+  const { dir, file, db } = loadV2(t);
+  const before = snapshot(db);
+  assert.throws(
+    () => migrate(db, { dataFile: file, _failAfterSongs: true }),
+    /^Error: database migration to v3 failed: .+; nothing was changed$/
+  );
+  assert.deepEqual(snapshot(db), before);
+  assert.equal(version(db), 2);
+  // The app's next start migrates it normally.
+  const again = openDb(dir);
+  assert.equal(version(again), 3);
+  again.close();
+});
+
+test('the v2 fixture loads on the oldest supported SQLite (no unistr(), which is 3.50+)', () => {
+  // engines says node >= 22.5, whose bundled SQLite predates unistr(); the installer runs these tests.
+  assert.doesNotMatch(V2_SQL, /\bunistr\(/);
 });

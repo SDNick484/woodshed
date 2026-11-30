@@ -17,6 +17,7 @@
 .status-bar .label { font-size: .85rem; color: var(--cream-dim); margin: 0 4px 0 0; }
 .tab-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .tab-links a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.tab-links a.btn[hidden] { display: none; }
 .song-chords { margin-bottom: 12px; }
 
 /* ---------- editor ---------- */

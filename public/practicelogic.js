@@ -7,7 +7,7 @@
 // where `run` is a routine.js Run and `test` is a running one-minute change test (or null).
 // Everything in it is plain JSON, so a reload or a locked phone picks up where it was.
 import { createRun, start, tick, view, minutesPracticed } from './routine.js';
-import { pairKey, BLOCK_KINDS, STATUS_ORDER } from './model.js';
+import { pairKey, BLOCK_KINDS, STATUS_ORDER, songParts } from './model.js';
 import { parseChord, shapesFor } from './chords.js';
 import { chordBoxSvg } from './fretboard.js';
 
@@ -295,4 +295,18 @@ export function removeBlock(blocks, i) {
   if (out.length <= 1) return out;
   out.splice(i, 1);
   return out;
+}
+
+/**
+ * What the Song work block shows for the picked song (spec 4.1), or null with none picked.
+ * links: the row under the picker, kept for every song so a song with no music is no slower
+ * to use than before ('song' = Song page, 'tab' = Open tab / Find tab, 'scan' = Scan a page).
+ * music: whether to mount the song's tab or chord sheet. empty: the empty state's buttons.
+ * @param {object|null} song  a list item (has_tab / has_sheet) or a full song
+ * @param {{ canScan?: boolean }} [opts]
+ */
+export function songWorkLayout(song, { canScan = false } = {}) {
+  if (!song) return null;
+  const music = songParts(song).length > 0;
+  return { links: ['song', 'tab', ...(canScan ? ['scan'] : [])], music, empty: music ? null : ['add'] };
 }

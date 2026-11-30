@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STATUSES, STATUS_LABELS, STATUS_ORDER, DEFAULT_TRACKS, DEFAULT_STYLES, BLOCK_KINDS,
-  pairKey, pairLabel, defaultLessonDate, parseLessonDay, splitChords,
+  pairKey, pairLabel, defaultLessonDate, parseLessonDay, splitChords, songParts, orphanPhotos,
 } from '../public/model.js';
 
 test('statuses, labels and library order', () => {
@@ -59,4 +59,22 @@ test('splitChords', () => {
   assert.deepEqual(splitChords(null), []);
   assert.deepEqual(splitChords(' ,, '), []);
   assert.deepEqual(splitChords(['Em', 'C G']), ['Em', 'C', 'G']);
+});
+
+test('songParts: tab first, blank parts ignored, list items too', () => {
+  assert.deepEqual(songParts({ tab: '0.6.4', sheet: '[G]x' }), ['tab', 'sheet']);
+  assert.deepEqual(songParts({ tab: '  ', sheet: '[G]x' }), ['sheet']);
+  assert.deepEqual(songParts({ tab: '', sheet: '' }), []);
+  assert.deepEqual(songParts({ has_tab: true, has_sheet: false }), ['tab']);
+  assert.deepEqual(songParts({ has_tab: true, has_sheet: true }), ['tab', 'sheet']);
+  assert.deepEqual(songParts({}), []);
+});
+
+test('orphanPhotos: a part with a photo but no music', () => {
+  assert.deepEqual(orphanPhotos({ tab: '', sheet: '[G]x', tab_photo: 't.jpg', sheet_photo: 's.jpg' }), [{ part: 'tab', name: 't.jpg' }]);
+  assert.deepEqual(orphanPhotos({ tab: '0.6.4', sheet: '', tab_photo: 't.jpg', sheet_photo: null }), []);
+  assert.deepEqual(orphanPhotos({ tab: '  ', sheet: '', tab_photo: 't.jpg', sheet_photo: 's.jpg' }), [
+    { part: 'tab', name: 't.jpg' },
+    { part: 'sheet', name: 's.jpg' },
+  ]);
 });

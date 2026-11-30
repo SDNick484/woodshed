@@ -19,6 +19,8 @@ const ROUTES = [
   [/^\/fretboard(\/.*)?$/, async (m) => (await import('/fretpage.js')).fretboardView(view, m[1] ?? '')],
   [/^\/song\/(\d+)$/, async (m) => (await import('/views/song.js')).songView(view, Number(m[1]))],
   [/^\/song\/(\d+)\/edit$/, async (m) => (await import('/views/edit.js')).editView(view, Number(m[1]))],
+  [/^\/song\/(\d+)\/scan$/, async (m) => (await import('/views/scan.js')).scanView(view, { songId: Number(m[1]) })],
+  [/^\/song\/(\d+)\/scan\/review$/, async (m) => (await import('/views/scan.js')).scanReviewView(view, { songId: Number(m[1]) })],
 ];
 
 /** Loads /views/<name>.js by convention. Resolves false when there is no such page. */

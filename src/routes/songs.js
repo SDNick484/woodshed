@@ -7,6 +7,7 @@ import { STATUSES, parseLessonDay } from '../../public/model.js';
 import { transcribe, scanEnabled, ScanError, MODEL } from '../scan.js';
 
 const MAX_IMAGE_BYTES = 7_500_000; // stays under the API's 10 MB base64 limit
+const PHOTO_FIELDS = ['tab_photo', 'sheet_photo'];
 const PHOTO_TYPES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function sniffImageType(buf) {
@@ -98,7 +99,9 @@ export function register(router, { db, photos, env }) {
   router.add('POST', '/api/songs', async ({ res, body }) => {
     const { song, error } = validateSong(await body(), { knownTags: store.tags() });
     if (error) return sendJson(res, 400, { error });
-    song.photo = resolvePhoto(song.photo, null);
+    song.tab ??= '';
+    song.sheet ??= '';
+    for (const k of PHOTO_FIELDS) song[k] = resolvePhoto(song[k], null);
     return sendJson(res, 201, store.create(song));
   });
 
@@ -113,17 +116,18 @@ export function register(router, { db, photos, env }) {
     const existing = store.get(params.id);
     if (!existing) return sendJson(res, 404, { error: 'Not found' });
     // Fields left out of the payload keep their current values.
-    for (const k of ['tracks', 'styles', 'chords', 'tab_url']) if (song[k] === undefined) song[k] = existing[k];
-    song.photo = resolvePhoto(song.photo, existing.photo);
+    for (const k of ['tracks', 'styles', 'chords', 'tab_url', 'tab', 'sheet']) if (song[k] === undefined) song[k] = existing[k];
+    for (const k of PHOTO_FIELDS) song[k] = resolvePhoto(song[k], existing[k]);
     const updated = store.update(params.id, song);
-    if (existing.photo && existing.photo !== updated.photo) photos.remove(existing.photo);
+    // A part's old photo goes only once the save that replaced it has succeeded.
+    for (const k of PHOTO_FIELDS) if (existing[k] && existing[k] !== updated[k]) photos.remove(existing[k]);
     return sendJson(res, 200, updated);
   });
 
   router.add('DELETE', '/api/songs/:id', ({ res, params }) => {
     const existing = store.get(params.id);
     if (!existing || !store.remove(params.id)) return sendJson(res, 404, { error: 'Not found' });
-    if (existing.photo) photos.remove(existing.photo);
+    for (const k of PHOTO_FIELDS) if (existing[k]) photos.remove(existing[k]);
     res.writeHead(204).end();
   });
 }
