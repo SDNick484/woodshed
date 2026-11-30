@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp } from './helpers.js';
 import { addDays, localToday } from '../src/store/sessions.js';
+import { todayIn } from '../src/routes/coach.js';
 
 let app;
 beforeEach(async () => {
@@ -124,11 +125,34 @@ test('today respects WOODSHED_TZ', async () => {
   try {
     const r = await tz.request('GET', '/api/coach/summary');
     assert.equal(r.status, 200);
-    const expected = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(new Date())
+        .map(({ type, value }) => [type, value])
+    );
+    const expected = `${p.year}-${p.month}-${p.day}`;
     assert.equal(r.json.today, expected);
   } finally {
     await tz.close();
   }
+});
+
+test('todayIn gives YYYY-MM-DD even when ICU has only en-US data (Alpine icu-data-en)', (t) => {
+  // Alpine's nodejs uses system ICU with English (US) data only, so a request for en-CA
+  // falls back to en-US and formats as MM/DD/YYYY. Simulate that fallback.
+  const Real = Intl.DateTimeFormat;
+  t.mock.method(Intl, 'DateTimeFormat', function (_locale, options) {
+    return new Real('en-US', options);
+  });
+  const zone = 'Pacific/Kiritimati';
+  const got = todayIn(zone)();
+  t.mock.restoreAll();
+  const p = Object.fromEntries(
+    new Real('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date())
+      .map(({ type, value }) => [type, value])
+  );
+  assert.equal(got, `${p.year}-${p.month}-${p.day}`);
 });
 
 test('an unknown WOODSHED_TZ falls back to the server date instead of failing', async (t) => {

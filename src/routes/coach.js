@@ -22,13 +22,17 @@ export function todayIn(zone) {
   if (!name) return localToday;
   let fmt;
   try {
-    // en-CA formats a date as YYYY-MM-DD.
-    fmt = new Intl.DateTimeFormat('en-CA', { timeZone: name, year: 'numeric', month: '2-digit', day: '2-digit' });
+    // Build YYYY-MM-DD from the parts, never from a locale's pattern: Alpine's nodejs has
+    // only en-US ICU data, so a locale such as en-CA would quietly format as MM/DD/YYYY.
+    fmt = new Intl.DateTimeFormat('en-US', { timeZone: name, year: 'numeric', month: '2-digit', day: '2-digit' });
   } catch {
     console.warn(`WOODSHED_TZ: unknown time zone ${JSON.stringify(name)}; using the server's own`);
     return localToday;
   }
-  return () => fmt.format(new Date());
+  return () => {
+    const p = Object.fromEntries(fmt.formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    return `${p.year}-${p.month}-${p.day}`;
+  };
 }
 
 /** The summary's song shape: what an assistant needs, never the chart body. */
