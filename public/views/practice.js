@@ -4,7 +4,7 @@
 // The timing and everything else that can be pure lives in /routine.js and /practicelogic.js;
 // this file only draws the page and wires the browser (storage, Web Audio, Wake Lock).
 import { esc, h, api, onLeave, useStyles } from '/lib.js';
-import { pairKey, songParts } from '/model.js';
+import { pairKey } from '/model.js';
 import { parseChord } from '/chords.js';
 import { start, pause, resume, skip, end, tick, view as runView } from '/routine.js';
 import { Metronome, TapTempo, clampBpm } from '/metronome.js';
@@ -29,6 +29,7 @@ import {
   pairSuggestions,
   lastBest,
   pairDiagrams,
+  songWorkLayout,
   songGroups,
   exerciseBpm,
   reviewInitial,
@@ -586,12 +587,13 @@ async function routineView(view) {
     }
     links.innerHTML = songLinks();
     box.className = 'pr-music';
-    if (!song) return box.replaceChildren();
-    if (!songParts(song).length) {
+    const layout = songWorkLayout(song, { canScan });
+    if (!layout) return box.replaceChildren();
+    if (!layout.music) {
       box.innerHTML = `
         ${song.chords?.length ? `<div class="chords-used song-chords">${songChordStrip(song.chords)}</div>` : ''}
         <p class="pr-empty">No tab or chord sheet in Woodshed yet.</p>
-        <div class="pr-song-links">${tabLink(song)}${scanLink(song)}<a class="btn" href="#/song/${song.id}/edit">Add one</a></div>`;
+        <div class="pr-song-links"><a class="btn" href="#/song/${song.id}/edit">Add one</a></div>`;
       return;
     }
     box.innerHTML = '<p class="pr-hint">Loading…</p>';
@@ -610,15 +612,15 @@ async function routineView(view) {
       ? `<a class="btn" href="${esc(song.tab_url)}" target="_blank" rel="noopener">Open tab</a>`
       : `<a class="btn" href="${esc(findTabUrl(song.title, song.artist))}" target="_blank" rel="noopener">Find tab</a>`;
 
-  /** The compact row under the picker, for a song with music; the empty state has its own buttons. */
+  /** The row under the picker: Song page, Open tab / Find tab and Scan a page, for every picked song. */
   function songLinks() {
     const song = songs.find((s) => s.id === practice.song_id);
-    if (!song) return '';
-    const row = songParts(song).length
-      ? `<a class="btn" href="#/song/${song.id}">Song page</a>${tabLink(song)}${scanLink(song)}`
-      : '';
-    return `${row}<span class="pr-hint">The timer keeps running while you are away.</span>`;
+    const layout = songWorkLayout(song, { canScan });
+    if (!layout) return '';
+    const link = { song: `<a class="btn" href="#/song/${song.id}">Song page</a>`, tab: tabLink(song), scan: scanLink(song) };
+    return `${layout.links.map((k) => link[k]).join('')}<span class="pr-hint">The timer keeps running while you are away.</span>`;
   }
+
 
 
   // ------------------------------------------------------------------ review
