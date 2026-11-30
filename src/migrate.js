@@ -4,14 +4,15 @@
 //   0  with a songs table: the schema from before user_version (v1, with or without `photo`)
 //   1  that same v1 schema
 //   2  statuses, tags, tab links, lessons, exercises, sessions and the routine
+//   3  a song's tab and chord sheet are separate parts, each with its own photo
 //
 // Every pending step runs in ONE transaction, so a failure leaves the file exactly as
 // it was. Before an existing database is changed, a copy is written next to it with
-// VACUUM INTO (woodshed.db.pre-v2); an existing backup is never overwritten.
+// VACUUM INTO (woodshed.db.pre-v<target>); an existing backup is never overwritten.
 import { existsSync } from 'node:fs';
 import { SEED_SONGS, SEED_QUEUE, DEFAULT_ROUTINE } from './seed.js';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 // The schema Woodshed created before user_version existed, used to start a new database
 // so that every database walks the same path to v2.
@@ -56,6 +57,39 @@ INSERT INTO songs_v2 (id, title, artist, status, format, body, bpm, notes, photo
   FROM songs;
 DROP TABLE songs;
 ALTER TABLE songs_v2 RENAME TO songs;`;
+
+// v2 -> v3: format + body + photo become tab, sheet, tab_photo and sheet_photo. A photo
+// with no body goes with the tab (spec 3).
+const V3_SONGS = `
+CREATE TABLE songs_v3 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued'
+    CHECK (status IN ('queued','bring_to_lesson','learning','playable','mastered')),
+  tab TEXT NOT NULL DEFAULT '',
+  sheet TEXT NOT NULL DEFAULT '',
+  bpm INTEGER,
+  notes TEXT NOT NULL DEFAULT '',
+  chords TEXT NOT NULL DEFAULT '',
+  tab_url TEXT,
+  tab_photo TEXT,
+  sheet_photo TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+INSERT INTO songs_v3 (id, title, artist, status, tab, sheet, bpm, notes, chords, tab_url, tab_photo, sheet_photo,
+                      created_at, updated_at)
+  SELECT id, title, artist, status,
+         CASE WHEN format = 'alphatex' THEN body ELSE '' END,
+         CASE WHEN format = 'chordpro' THEN body ELSE '' END,
+         bpm, notes, chords, tab_url,
+         CASE WHEN format = 'chordpro' THEN NULL ELSE photo END,
+         CASE WHEN format = 'chordpro' THEN photo END,
+         created_at, updated_at
+  FROM songs;
+DROP TABLE songs;
+ALTER TABLE songs_v3 RENAME TO songs;`;
 
 const V2_TABLES = `
 CREATE TABLE song_tags (
@@ -145,23 +179,35 @@ function seedQueue(db) {
   }
 }
 
-/** v1 -> v2. Runs inside the caller's transaction with foreign keys off. */
-function toV2(db, { _failAfterSongs }) {
-  // Keep AUTOINCREMENT's high-water mark: rebuilding the table would otherwise hand
-  // out the ids of deleted songs again.
+/**
+ * Runs `sql`, which rebuilds the songs table, keeping AUTOINCREMENT's high-water mark:
+ * rebuilding the table would otherwise hand out the ids of deleted songs again.
+ */
+function rebuildSongs(db, sql) {
   const oldSeq = hasTable(db, 'sqlite_sequence')
     ? (db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'songs'").get()?.seq ?? 0)
     : 0;
-  db.exec(V2_SONGS);
+  db.exec(sql);
   if (oldSeq > 0) {
     db.exec("DELETE FROM sqlite_sequence WHERE name = 'songs'");
     db.prepare("INSERT INTO sqlite_sequence (name, seq) VALUES ('songs', max(?, (SELECT coalesce(max(id), 0) FROM songs)))").run(oldSeq);
   }
+}
+
+/** v1 -> v2. Runs inside the caller's transaction with foreign keys off. */
+function toV2(db, { _failAfterSongs }) {
+  rebuildSongs(db, V2_SONGS);
   db.exec(V2_TABLES);
   const block = db.prepare('INSERT INTO routine_blocks (position, kind, label, minutes) VALUES (?, ?, ?, ?)');
   DEFAULT_ROUTINE.forEach((b, i) => block.run(i, b.kind, b.label, b.minutes));
   if (_failAfterSongs) throw new Error('test hook: failing after the songs table was rebuilt');
   seedQueue(db);
+}
+
+/** v2 -> v3. Runs inside the caller's transaction with foreign keys off. */
+function toV3(db, { _failAfterSongs }) {
+  rebuildSongs(db, V3_SONGS);
+  if (_failAfterSongs) throw new Error('test hook: failing after the songs table was rebuilt');
 }
 
 /**
@@ -199,16 +245,19 @@ export function migrate(db, { dataFile, _failAfterSongs = false } = {}) {
   try {
     db.exec('BEGIN IMMEDIATE');
     try {
-      if (isNew) {
-        db.exec(V1_SCHEMA);
-        const ins = db.prepare(
-          'INSERT INTO songs (title, artist, format, body, bpm, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        );
-        for (const s of SEED_SONGS) ins.run(s.title, s.artist, s.format, s.body, s.bpm, s.status, s.notes);
-      } else if (from === 0 && !columns(db, 'songs').includes('photo')) {
-        db.exec('ALTER TABLE songs ADD COLUMN photo TEXT');
+      if (from < 2) {
+        if (isNew) {
+          db.exec(V1_SCHEMA);
+          const ins = db.prepare(
+            'INSERT INTO songs (title, artist, format, body, bpm, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          );
+          for (const s of SEED_SONGS) ins.run(s.title, s.artist, s.format, s.body, s.bpm, s.status, s.notes);
+        } else if (from === 0 && !columns(db, 'songs').includes('photo')) {
+          db.exec('ALTER TABLE songs ADD COLUMN photo TEXT');
+        }
+        toV2(db, { _failAfterSongs });
       }
-      toV2(db, { _failAfterSongs });
+      toV3(db, { _failAfterSongs });
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       const broken = db.prepare('PRAGMA foreign_key_check').all();
       if (broken.length) {

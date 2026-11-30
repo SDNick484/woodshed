@@ -269,6 +269,21 @@ cd /var/lib/woodshed && rm -f woodshed.db-wal woodshed.db-shm
 cp woodshed.db.pre-v2 woodshed.db && chown woodshed:woodshed woodshed.db
 ```
 
+### Upgrading to separate tab and chord sheet parts (v3)
+
+The first start after this update migrates the database once more. A song's music used to be
+one body in one format; now a song has a tab, a chord sheet, both or neither, each with its own
+original photo:
+
+- An alphaTex body becomes the song's tab and its photo the tab's photo.
+- A ChordPro body becomes the song's chord sheet and its photo the chord sheet's photo.
+- A photo on a song with no body is kept as the tab's photo.
+
+It works exactly like the v2 step: a copy of the old database is written to
+`/var/lib/woodshed/woodshed.db.pre-v3` first (an existing backup is never overwritten), the
+migration runs in one transaction, and a failure leaves the database as it was and keeps the
+service from starting. To roll back, follow the v2 steps above with `woodshed.db.pre-v3`.
+
 ### Backups
 
 SQLite in WAL mode; take a consistent copy while it's running, plus the photos:
