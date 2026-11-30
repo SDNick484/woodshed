@@ -10,8 +10,9 @@ play them back slowly with a moving cursor.
 ## Features
 
 - **Song library** with search and a status per song: Queued, Bring to lesson, Learning,
-  Playable or Mastered. A song can be just a title on the queue; the tab or chord sheet
-  is optional. Songs also carry tracks and styles (free-text tags, filterable), the
+  Playable or Mastered. A song can be just a title on the queue, or have a tab, a chord
+  sheet, or both (a riff in tab plus chords over the lyrics, say); with both, a **Tab /
+  Chords** switch picks one, opening on the tab. Songs also carry tracks and styles (free-text tags, filterable), the
   chords they use, and an `https://` link to a tab elsewhere.
 - **Tabs in [alphaTex](https://alphatab.net/docs/alphatex/introduction)**, rendered by
   [alphaTab](https://alphatab.net) with playback, a moving cursor, speed control
@@ -41,7 +42,10 @@ play them back slowly with a moving cursor.
 - **Daily practice routine** (`#/practice`): a timed routine of up to four blocks (warm-up,
   chord changes, strumming, song work; 5/8/7/10 minutes by default, editable). A chime and
   auto-advance at each block end, a metronome with tap tempo, one-minute chord-change tests
-  with last time's count, and a prefilled log entry at the end. The timer runs on the wall
+  with last time's count, the two chords' diagrams, and a prefilled log entry at the end.
+  **Song work** shows the picked song right in the block: its tab player or chord sheet and
+  its chord diagrams, or **Find tab**, **Scan a page** and **Add one** when it has neither.
+  Playback stops when the block changes or the routine ends. The timer runs on the wall
   clock and is saved in the browser, so a locked phone or a reload resumes at the right block
   and second; the screen stays on where Wake Lock is available.
 - **Practice log** (`#/log`): sessions with minutes, song, chord-change counts and tempos,
@@ -65,7 +69,13 @@ Tap **Scan**, say whether the page is tab or chords (or "not sure"), and take a 
    it doesn't parse, or a bar has too many beats, Claude gets the exact errors
    back and fixes them once.
 4. You review it next to the photo, with live preview and bar-length warnings,
-   then save. The original photo stays attached to the song.
+   then save. The original photo stays attached to that tab or chord sheet.
+
+**Scan a page** on a song's page (or in the routine's Song work block) adds the scan to
+that song instead of making a new one: a tab fills its tab, chords fill its chord sheet,
+and the rest of the song stays as it is. The scan's notes go after yours, under "From the
+scanned tab:", its tempo is used only if the song has none, and the review warns you when
+it would replace a tab or chord sheet the song already has.
 
 Beginner tab usually has no rhythm written down, so Claude defaults to quarter
 notes and says so in the practice notes.
