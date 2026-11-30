@@ -2,7 +2,7 @@
 import { esc, h, api, onLeave, useStyles } from '/lib.js';
 import { mountMusic, photoBox } from '/songmusic.js';
 import { songChordStrip } from '/fretpage.js';
-import { STATUSES, STATUS_LABELS, songParts } from '/model.js';
+import { STATUSES, STATUS_LABELS, songParts, orphanPhotos } from '/model.js';
 import { findTabUrl } from '/tablink.js';
 
 const tagChips = (song) =>
@@ -17,6 +17,11 @@ export async function songView(view, id) {
   document.title = `${song.title} · Woodshed`;
   const hasMusic = songParts(song).length > 0;
   const scanLink = `<a class="btn" href="#/song/${song.id}/scan" data-scan hidden>Scan a page</a>`;
+  // A part cleared after a scan keeps its photo (spec 4.2); show it on its own.
+  const PHOTO_LABELS = { tab: 'Original photo (tab)', sheet: 'Original photo (chord sheet)' };
+  const orphans = orphanPhotos(song)
+    .map(({ part, name }) => photoBox(name, { label: PHOTO_LABELS[part] }))
+    .join('');
 
   const el = h(`
     <section>
@@ -44,11 +49,11 @@ export async function songView(view, id) {
       </div>
       ${song.notes ? `<div class="notes">${esc(song.notes)}</div>` : ''}
       ${hasMusic
-        ? '<div id="music"></div>'
+        ? `<div id="music"></div>${orphans}`
         : `<div class="chords-used song-chords"${song.chords.length ? '' : ' hidden'}>${songChordStrip(song.chords)}</div>
            <p class="empty">No tab or chord sheet in Woodshed yet. <a href="#/song/${song.id}/edit">Add one</a></p>
            <div class="tab-links empty-actions">${scanLink}</div>
-           ${photoBox(song.tab_photo)}${photoBox(song.sheet_photo)}`}
+           ${orphans}`}
     </section>`);
   view.replaceChildren(el);
 

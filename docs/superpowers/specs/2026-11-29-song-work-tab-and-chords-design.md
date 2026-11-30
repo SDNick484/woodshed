@@ -167,8 +167,8 @@ succeeds.
 - Migration: a v2 fixture with an alphaTex song, a ChordPro song, a song with no body, and a
   photo on each kind; after migrating, every body and photo is in the right column, ids and
   tags are unchanged, `pre-v3` exists, and a forced failure leaves the v2 file untouched.
-- Songs API: create and update with tab only, sheet only, both, neither; a bad tab and a bad
-  sheet each rejected with the part named; `PUT` without `sheet` keeps it.
+- Songs API: create and update with tab only, sheet only, both, neither; a tab that doesn't
+  parse is still saved (section 5); `PUT` without `sheet` keeps it.
 - Practice helpers: whatever pure logic decides what the Song work block shows (the table in
   4.1) gets unit tests alongside `test/practice.test.js`.
 - A browser check of the Song work block at phone width: a song with both, the switch, playback

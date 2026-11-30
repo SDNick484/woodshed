@@ -58,11 +58,11 @@ export function renderChordPro(el, text, semitones = 0) {
   return song.getChords();
 }
 
-export function photoBox(name, { open = false } = {}) {
+export function photoBox(name, { open = false, label = 'Original photo' } = {}) {
   if (!name) return '';
   const src = `/api/photos/${encodeURIComponent(name)}`;
   return `<details class="photo-box"${open ? ' open' : ''}>
-      <summary>Original photo</summary>
+      <summary>${esc(label)}</summary>
       <a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Photo of the original page" loading="lazy"></a>
     </details>`;
 }
