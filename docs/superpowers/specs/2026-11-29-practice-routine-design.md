@@ -175,7 +175,7 @@ Three seed practice pieces already exist for brand-new databases. They stay and 
 #### 4.2.2 Lesson form (`#/lessons/new`, `#/lessons/:id/edit`)
 
 - **Date** defaults to the most recent lesson weekday on or before today when
-  `WOODSHED_LESSON_DAY` is set in conf.d (e.g. `fri`), else today. The weekday is never in
+  `WOODSHED_LESSON_DAY` is set in conf.d (e.g. `tue`), else today. The weekday is never in
   tracked files.
 - **Songs:** pick from the library, or add a new one inline (title and artist; created as
   `learning`). Songs in the "Bring to lesson" status are offered first.

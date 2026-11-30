@@ -33,7 +33,8 @@ numbers below refer to it).
   `--experimental-sqlite --disable-warning=ExperimentalWarning`.
 - Tracked files use placeholders only: `guitar.example.com`, `mcp.example.com`, `<ctid>`.
   - Never the owner's hostnames, container IDs, teacher's name, or lesson weekday.
-  - Before each commit, grep the staged diff for `nickandrade`, `192.168.`, and `\b210\b`.
+  - Before each commit, grep the staged diff against the owner's global privacy list (real
+    hostnames, LAN prefixes, container IDs, family names).
 - Statuses: `queued`, `bring_to_lesson`, `learning`, `playable`, `mastered`. Labels: "Queued",
   "Bring to lesson", "Learning", "Playable", "Mastered".
 - Starting tracks: `open chords`, `power chords`, `fingerpicking`, `stretch`. Starting styles:
@@ -359,9 +360,9 @@ The migration algorithm, since the tests don't decide it:
   - in `test/model.test.js`:
     - `pairKey` is order-free (`pairKey('G','C') === pairKey('C','G') === 'C|G'`)
     - `pairLabel('C|G') === 'C ↔ G'`
-    - `defaultLessonDate('2026-11-29', 5) === '2026-11-27'` and
-      `defaultLessonDate('2026-11-27', 5) === '2026-11-27'`, plus null gives today
-    - `parseLessonDay` handles `'fri'`, `'Friday'`, `'5'`, `''` and `'xyz'`
+    - `defaultLessonDate('2026-11-29', 2) === '2026-11-24'` and
+      `defaultLessonDate('2026-11-24', 2) === '2026-11-24'`, plus null gives today
+    - `parseLessonDay` handles `'tue'`, `'Tuesday'`, `'2'`, `''` and `'xyz'`
     - `splitChords('Em, C  G')` gives `['Em','C','G']`
   - in `test/songs.test.js` (through `startApp`):
     - create without a body gives `format: null`
@@ -371,7 +372,7 @@ The migration algorithm, since the tests don't decide it:
     - tags reuse existing spelling (`'seattle rock'` is stored as `'Seattle rock'`)
     - filters by `status`, `track` and `style`
     - `/api/tags` includes defaults and new tags
-    - `/api/config.lessonDay` is 5 with `WOODSHED_LESSON_DAY=fri` and null when unset
+    - `/api/config.lessonDay` is 2 with `WOODSHED_LESSON_DAY=tue` and null when unset
     - deleting a song removes its tags
 - [ ] **Step 2:** Run `npm test`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
@@ -409,7 +410,7 @@ The migration algorithm, since the tests don't decide it:
 
 - [ ] **Step 1:** Add an `add_setting CONF KEY DEFAULT COMMENT` shell function to the installer.
   - It appends `# COMMENT` and `KEY=DEFAULT` only when no line starts with `KEY=`.
-  - Use it for `WOODSHED_LESSON_DAY` (empty; comment `Lesson weekday, e.g. fri; empty = today`).
+  - Use it for `WOODSHED_LESSON_DAY` (empty; comment `Lesson weekday, e.g. tue; empty = today`).
 - [ ] **Step 2:** Run `sh -n deploy/setup-woodshed.sh` and `shellcheck -s sh deploy/setup-woodshed.sh`.
   Expected: no output.
 - [ ] **Step 3:** Update the README:
