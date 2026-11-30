@@ -2,7 +2,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import path from 'node:path';
 import { sendJson, httpError } from '../http.js';
-import { SongStore, validateSong } from '../db.js';
+import { SongStore, validateSong } from '../store/songs.js';
 import { transcribe, scanEnabled, ScanError, MODEL } from '../scan.js';
 
 const MAX_IMAGE_BYTES = 7_500_000; // stays under the API's 10 MB base64 limit

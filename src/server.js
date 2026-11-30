@@ -11,7 +11,14 @@ const PORT = Number(process.env.PORT ?? 8484);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.WOODSHED_DATA ?? path.join(ROOT, 'data'));
 
-const app = createApp({ dataDir: DATA_DIR, env: process.env });
+let app;
+try {
+  app = createApp({ dataDir: DATA_DIR, env: process.env });
+} catch (e) {
+  // Most likely a failed migration; it rolled back, so the database is as it was.
+  console.error(`woodshed: ${e.message}`);
+  process.exit(1);
+}
 const server = http.createServer(app.handler);
 
 server.listen(PORT, HOST, () => {
