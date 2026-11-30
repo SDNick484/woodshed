@@ -1,0 +1,45 @@
+/* Lesson notes pages. Loaded by views/lessons.js. */
+.lessons .plain { list-style: none; margin: 0; padding: 0; }
+.lessons .muted { color: var(--wood-400); font-size: .9rem; }
+.lessons .muted.block { display: block; }
+.lessons .actions { display: flex; gap: 8px; }
+
+.lesson-boxes { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-bottom: 16px; }
+.lesson-box { background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); padding: 12px 14px; }
+.lesson-box h2 { margin: 0 0 8px; font-size: 1rem; }
+.lesson-box li { padding: 3px 0; }
+.lesson-box p { margin: 0; }
+.lesson-box .chip { font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: var(--wood-700); color: var(--accent-hi); }
+
+.lesson-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.lesson-card { background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); padding: 12px 14px; }
+.lesson-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lesson-card-head h3 { margin: 0; font-size: 1.05rem; }
+.lesson-line { margin-top: 6px; }
+.lesson-line .lbl { display: inline-block; min-width: 5.5em; color: var(--wood-400); font-size: .85rem; }
+.lesson-notes { margin-top: 8px; white-space: pre-wrap; color: var(--cream-dim); }
+
+/* form */
+.lesson-form form { display: grid; gap: 16px; max-width: 720px; }
+.lesson-form input[type=date] { width: 100%; min-height: 40px; padding: 8px 10px; background: var(--wood-800); border: 1px solid var(--wood-600); border-radius: var(--radius); }
+.lesson-form fieldset { border: 1px solid var(--wood-700); border-radius: var(--radius); padding: 10px 12px 12px; margin: 0; min-width: 0; display: grid; gap: 8px; }
+.lesson-form legend { padding: 0 6px; color: var(--cream-dim); font-size: .85rem; }
+.lesson-form .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); }
+.lesson-form .row .grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.lesson-form .row.dropped .grow { opacity: .5; text-decoration: line-through; }
+.lesson-form .keep { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 40px; }
+.lesson-form .keep input { width: 20px; height: 20px; accent-color: var(--accent); }
+.lesson-form .target { margin: 0; display: grid; gap: 2px; font-size: .75rem; }
+.lesson-form .target input { width: 90px; }
+.lesson-form .picks { display: grid; gap: 6px; }
+.lesson-form .pick { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; min-height: 44px; padding: 6px 10px; background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); cursor: pointer; }
+.lesson-form .pick:hover { border-color: var(--accent); }
+.lesson-form .inline-add { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.lesson-form .inline-add input { flex: 1 1 140px; width: auto; }
+.lesson-form summary { cursor: pointer; color: var(--cream-dim); padding: 6px 0; }
+.lesson-form .btn-row { display: flex; gap: 8px; }
+.lesson-form .confirm { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  .lesson-boxes { grid-template-columns: 1fr; }
+}
