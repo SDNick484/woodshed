@@ -43,12 +43,12 @@ export function openDb(dataDir) {
       ins.run(s.title, s.artist, s.format, s.body, s.bpm, s.status, s.notes);
     }
   }
-  return new SongStore(db);
+  return db;
 }
 
 const LIST_COLS = 'id, title, artist, format, bpm, status, photo IS NOT NULL AS has_photo, updated_at';
 
-class SongStore {
+export class SongStore {
   constructor(db) {
     this.db = db;
   }
