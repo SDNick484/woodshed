@@ -1,6 +1,7 @@
 // Song editor (new, edit, and reviewing a scan) with live preview.
-import { esc, h, debounce, api, onLeave } from '/lib.js';
+import { esc, h, debounce, api, onLeave, useStyles } from '/lib.js';
 import { STATUSES, STATUS_LABELS } from '/model.js';
+import { songsterrId } from '/tablink.js';
 import { renderTab, renderChordPro, photoBox, describeTabError } from '/views/song.js';
 
 /** sessionStorage key for a scan result waiting to be reviewed. */
@@ -40,11 +41,17 @@ function powerChordName(rootString, fret) {
  */
 export async function editView(view, id, scan = null) {
   view.className = 'wide';
+  const [loaded, tags] = await Promise.all([
+    id ? api(`/songs/${id}`) : null,
+    api('/tags').catch(() => ({ tracks: [], styles: [] })), // suggestions only; the editor works without them
+    useStyles('/views/library.css'),
+  ]);
   const song = id
-    ? await api(`/songs/${id}`)
+    ? loaded
     : scan
       ? { ...scan.draft, photo: scan.photo }
-      : { title: '', artist: '', format: 'alphatex', body: TEMPLATES.alphatex, bpm: 80, status: 'queued', notes: '' };
+      : { title: '', artist: '', format: 'alphatex', body: '', bpm: 80, status: 'queued', notes: '' };
+  const hasBody = Boolean(song.body?.trim());
   document.title = `${id ? 'Edit' : scan ? 'Review scan' : 'New'} · Woodshed`;
 
   const reviewItems = scan ? [...scan.errors, ...scan.uncertain] : [];
@@ -67,21 +74,42 @@ export async function editView(view, id, scan = null) {
           <div class="full"><label for="title">Title</label><input type="text" id="title" name="title" required value="${esc(song.title)}"></div>
           <div><label for="artist">Artist</label><input type="text" id="artist" name="artist" value="${esc(song.artist)}"></div>
           <div><label for="bpm">Target BPM</label><input type="number" id="bpm" name="bpm" min="20" max="300" value="${esc(song.bpm ?? '')}"></div>
-          <div><label for="format">Format</label>
-            <select id="format" name="format">
-              <option value="alphatex"${song.format === 'alphatex' ? ' selected' : ''}>Tab (alphaTex)</option>
-              <option value="chordpro"${song.format === 'chordpro' ? ' selected' : ''}>Chord sheet (ChordPro)</option>
-            </select></div>
           <div><label for="status">Status</label>
             <select id="status" name="status">
               ${STATUSES.map((s) => `<option value="${s}"${song.status === s ? ' selected' : ''}>${STATUS_LABELS[s]}</option>`).join('')}
             </select></div>
-          <div class="full" id="helper-slot"></div>
-          <div class="full"><label for="body">Music</label><textarea class="body" id="body" name="body" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(song.body)}</textarea></div>
-          <div class="full" id="cheat-slot"></div>
+          <div class="full"><label for="tracks">Tracks</label>
+            <input type="text" id="tracks" name="tracks" list="track-options" autocomplete="off" placeholder="power chords, open chords" value="${esc((song.tracks ?? []).join(', '))}">
+            <datalist id="track-options">${tags.tracks.map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+            <p class="hint">Separate with commas. Suggestions: ${esc(tags.tracks.join(', ') || 'none yet')}.</p></div>
+          <div class="full"><label for="styles">Styles</label>
+            <input type="text" id="styles" name="styles" list="style-options" autocomplete="off" placeholder="Seattle rock, jangle rock" value="${esc((song.styles ?? []).join(', '))}">
+            <datalist id="style-options">${tags.styles.map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+            <p class="hint">Separate with commas. Suggestions: ${esc(tags.styles.join(', ') || 'none yet')}.</p></div>
+          <div class="full"><label for="chords">Chords used</label>
+            <input type="text" id="chords" name="chords" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="G C D Em" value="${esc((song.chords ?? []).join(' '))}">
+            <p class="hint">Separate with spaces or commas.</p></div>
+          <div class="full"><label for="tab_url">Tab link</label>
+            <input type="text" id="tab_url" name="tab_url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.songsterr.com/a/wsa/…-tab-s123" value="${esc(song.tab_url ?? '')}">
+            <p class="hint" id="tab-hint"></p></div>
+          <details class="sheet-box" id="sheet-box"${hasBody ? ' open' : ''}>
+            <summary>Tab or chord sheet</summary>
+            <div class="fields">
+              <div><label for="format">Format</label>
+                <select id="format" name="format">
+                  <option value="alphatex"${song.format === 'alphatex' ? ' selected' : ''}>Tab (alphaTex)</option>
+                  <option value="chordpro"${song.format === 'chordpro' ? ' selected' : ''}>Chord sheet (ChordPro)</option>
+                </select></div>
+              <div id="template-slot" style="align-self:end"><button type="button" class="btn" id="use-template">Start from a template</button></div>
+              <div class="full" id="helper-slot"></div>
+              <div class="full"><label for="body">Music</label><textarea class="body" id="body" name="body" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(song.body ?? '')}</textarea></div>
+              <div class="full" id="cheat-slot"></div>
+            </div>
+          </details>
           <div class="full"><label for="notes">Practice notes</label><textarea id="notes" name="notes" rows="3" style="font-family:var(--sans)">${esc(song.notes)}</textarea></div>
         </div>
         <p class="form-error" id="form-err" hidden></p>
+        <div class="inline-confirm" id="confirm" role="alert" hidden></div>
         <div class="form-actions">
           <div style="display:flex;gap:8px">
             <button type="submit" class="btn btn-accent">Save</button>
@@ -122,13 +150,70 @@ export async function editView(view, id, scan = null) {
   window.addEventListener('beforeunload', beforeUnload);
   onLeave(() => window.removeEventListener('beforeunload', beforeUnload));
   form.addEventListener('input', () => (dirty = true));
-  el.querySelector('#cancel').addEventListener('click', (e) => {
-    if (dirty && !confirm('Discard your changes?')) e.preventDefault();
+
+  // In-page confirmation (no window.confirm). Resolves true on the danger button, false on
+  // "Keep editing" or Escape; asking again settles the earlier question as false.
+  let settle = null;
+  const askConfirm = (message, label, keep = 'Keep editing') =>
+    new Promise((resolve) => {
+      settle?.(false);
+      const bar = el.querySelector('#confirm');
+      bar.innerHTML =
+        '<span class="msg"></span><span class="btns"><button type="button" class="btn btn-danger" data-yes></button><button type="button" class="btn" data-no></button></span>';
+      bar.querySelector('.msg').textContent = message;
+      const yes = bar.querySelector('[data-yes]');
+      const no = bar.querySelector('[data-no]');
+      yes.textContent = label;
+      no.textContent = keep;
+      const done = (ok) => {
+        settle = null;
+        bar.hidden = true;
+        bar.replaceChildren();
+        bar.onkeydown = null;
+        resolve(ok);
+      };
+      settle = done;
+      yes.onclick = () => done(true);
+      no.onclick = () => done(false);
+      bar.onkeydown = (e) => {
+        if (e.key === 'Escape') done(false);
+      };
+      bar.hidden = false;
+      no.focus({ preventScroll: true });
+      bar.scrollIntoView({ block: 'nearest' });
+    });
+
+  el.querySelector('#cancel').addEventListener('click', async (e) => {
+    if (!dirty) return;
+    e.preventDefault();
+    const href = e.currentTarget.getAttribute('href');
+    if (await askConfirm('Discard your changes?', 'Discard')) {
+      dirty = false;
+      location.hash = href;
+    }
   });
+
+  // --- tab link hint
+  const tabUrl = el.querySelector('#tab_url');
+  const tabHint = el.querySelector('#tab-hint');
+  const paintTabHint = () => {
+    const v = tabUrl.value.trim();
+    const sid = songsterrId(v);
+    tabHint.className = v && sid === null ? 'hint warn' : 'hint';
+    tabHint.textContent = !v
+      ? 'Optional. Without one, the song page offers a Find tab search.'
+      : sid !== null
+        ? `Song page recognised (id ${sid}). "Open tab" will use it.`
+        : 'Not a song page link of the usual shape (…/a/wsa/…-tab-s123), but it will still open as typed.';
+  };
+  tabUrl.addEventListener('input', paintTabHint);
+  paintTabHint();
 
   // --- live preview
   let at = null;
+  const useTemplate = el.querySelector('#use-template');
   const refresh = () => {
+    useTemplate.hidden = Boolean(body.value.trim());
     // A song can have no tab or chord sheet: the format is ignored and there is nothing to preview.
     if (!body.value.trim()) {
       at?.destroy();
@@ -169,6 +254,12 @@ export async function editView(view, id, scan = null) {
     }
   };
   body.addEventListener('input', debounce(refresh, 400));
+  useTemplate.addEventListener('click', () => {
+    body.value = TEMPLATES[format.value];
+    dirty = true;
+    refresh();
+    body.focus();
+  });
 
   // --- format-specific helper + cheat sheet
   const paintHelpers = () => {
@@ -238,7 +329,7 @@ r.4            → quarter rest
 
   format.addEventListener('change', () => {
     const other = format.value === 'alphatex' ? 'chordpro' : 'alphatex';
-    if (!body.value.trim() || body.value === TEMPLATES[other]) body.value = TEMPLATES[format.value];
+    if (body.value === TEMPLATES[other]) body.value = TEMPLATES[format.value];
     paintHelpers();
     refresh();
   });
@@ -247,7 +338,11 @@ r.4            → quarter rest
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
+    const tagList = (text) => text.split(',').map((t) => t.trim()).filter(Boolean);
+    data.tracks = tagList(data.tracks);
+    data.styles = tagList(data.styles);
     const formErr = el.querySelector('#form-err');
+    formErr.hidden = true;
     try {
       const saved = id
         ? await api(`/songs/${id}`, { method: 'PUT', body: data })
@@ -258,11 +353,19 @@ r.4            → quarter rest
     } catch (ex) {
       formErr.textContent = ex.message;
       formErr.hidden = false;
+      formErr.scrollIntoView({ block: 'nearest' });
     }
   });
   el.querySelector('#delete')?.addEventListener('click', async () => {
-    if (!confirm(`Delete “${song.title}”? This can't be undone.`)) return;
-    await api(`/songs/${id}`, { method: 'DELETE' });
+    if (!(await askConfirm(`Delete “${song.title}”? This can't be undone.`, 'Delete', 'Cancel'))) return;
+    try {
+      await api(`/songs/${id}`, { method: 'DELETE' });
+    } catch (ex) {
+      const formErr = el.querySelector('#form-err');
+      formErr.textContent = ex.message;
+      formErr.hidden = false;
+      return;
+    }
     dirty = false;
     location.hash = '#/';
   });

@@ -1,0 +1,41 @@
+/* Library, song page and editor additions for status, tags, chords and tab links. */
+
+/* ---------- library ---------- */
+.tag-filters { display: flex; gap: 8px; flex: 1 1 100%; }
+.tag-filters select { flex: 1 1 0; min-width: 0; }
+
+.song-list .song-labels { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tag.track { background: color-mix(in srgb, var(--accent) 14%, var(--wood-700)); text-transform: none; letter-spacing: 0; font-size: .75rem; }
+.tag.style { background: transparent; border: 1px solid var(--wood-600); text-transform: none; letter-spacing: 0; font-size: .75rem; }
+[data-status=mastered] { --status-color: var(--cream-dim); }
+.tag.status-mastered { background: color-mix(in srgb, var(--cream-dim) 20%, transparent); color: var(--cream); }
+
+/* ---------- song page ---------- */
+.song-tags-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.status-bar .btn { min-height: 34px; font-size: .9rem; }
+.status-bar .label { font-size: .85rem; color: var(--cream-dim); margin: 0 4px 0 0; }
+.tab-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.tab-links a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.song-chords { margin-bottom: 12px; }
+
+/* ---------- editor ---------- */
+.fields .hint { font-size: .8rem; color: var(--wood-400); margin: 4px 0 0; }
+.fields .hint.warn { color: #e6c38a; }
+details.sheet-box { grid-column: 1 / -1; border: 1px solid var(--wood-700); border-radius: var(--radius); padding: 8px 12px; background: color-mix(in srgb, var(--wood-800) 60%, transparent); }
+details.sheet-box > summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+details.sheet-box[open] > summary { margin-bottom: 10px; }
+details.sheet-box .fields { grid-template-columns: 1fr 1fr; }
+
+.inline-confirm {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; padding: 10px 12px;
+  background: var(--wood-800); border: 1px solid var(--danger); border-radius: var(--radius);
+}
+.inline-confirm[hidden] { display: none; }
+.inline-confirm .msg { flex: 1 1 200px; }
+.inline-confirm .btns { display: flex; gap: 8px; }
+
+@media (max-width: 560px) {
+  details.sheet-box .fields { grid-template-columns: 1fr; }
+  .status-bar .btn { flex: 1 1 auto; }
+}

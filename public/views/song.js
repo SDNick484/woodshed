@@ -1,11 +1,12 @@
 // Song page: the tab player or chord sheet, plus the renderers the editor shares.
 import * as alphaTab from '/vendor/alphatab/alphaTab.mjs';
-import { esc, h, api, onLeave } from '/lib.js';
+import { esc, h, api, onLeave, useStyles } from '/lib.js';
 import { texErrors, barWarnings } from '/tabcheck.js';
 import { songChordStrip } from '/fretpage.js';
 import { transposeChordName, spellingForTranspose } from '/chords.js';
 import { Metronome } from '/metronome.js';
-import { STATUS_LABELS } from '/model.js';
+import { STATUSES, STATUS_LABELS } from '/model.js';
+import { findTabUrl } from '/tablink.js';
 
 export const describeTabError = (e) => texErrors(e).join('\n');
 
@@ -65,9 +66,15 @@ export function photoBox(name, { open = false } = {}) {
     </details>`;
 }
 
+const tagChips = (song) =>
+  [
+    ...song.tracks.map((t) => `<span class="tag track">${esc(t)}</span>`),
+    ...song.styles.map((t) => `<span class="tag style">${esc(t)}</span>`),
+  ].join('');
+
 export async function songView(view, id) {
   view.className = '';
-  const song = await api(`/songs/${id}`);
+  const [song] = await Promise.all([api(`/songs/${id}`), useStyles('/views/library.css')]);
   document.title = `${song.title} · Woodshed`;
   const isTab = song.format === 'alphatex';
   const hasBody = Boolean(song.body?.trim());
@@ -77,23 +84,63 @@ export async function songView(view, id) {
       <div class="song-head">
         <div>
           <h1>${esc(song.title)}</h1>
-          <div class="sub">${esc(song.artist || '—')} · <span class="tag status-${song.status}">${esc(STATUS_LABELS[song.status] ?? song.status)}</span></div>
+          <div class="sub">${esc(song.artist || '—')} · <span class="tag status-${song.status}" id="status-tag">${esc(STATUS_LABELS[song.status] ?? song.status)}</span></div>
+          ${song.tracks.length || song.styles.length ? `<div class="song-tags-row">${tagChips(song)}</div>` : ''}
         </div>
         <div class="actions">
           <a class="btn" href="#/">Library</a>
           <a class="btn" href="#/song/${song.id}/edit">Edit</a>
         </div>
       </div>
+      <div class="status-bar" role="group" aria-label="Set status">
+        <span class="label">Status</span>
+        ${STATUSES.map((s) => `<button class="btn${s === song.status ? ' on' : ''}" data-status-btn="${s}" aria-pressed="${s === song.status}">${STATUS_LABELS[s]}</button>`).join('')}
+      </div>
+      <p class="form-error" id="status-err" hidden></p>
+      <div class="tab-links">
+        ${song.tab_url
+          ? `<a class="btn" href="${esc(song.tab_url)}" target="_blank" rel="noopener">Open tab</a>`
+          : `<a class="btn" href="${esc(findTabUrl(song.title, song.artist))}" target="_blank" rel="noopener">Find tab</a>`}
+      </div>
       <div class="controls" id="controls"></div>
       ${song.notes ? `<div class="notes">${esc(song.notes)}</div>` : ''}
       ${photoBox(song.photo)}
       <div class="render-error" id="err" hidden></div>
-      <div class="chords-used" id="chords" hidden></div>
+      <div class="chords-used song-chords" id="chords"${song.chords.length ? '' : ' hidden'}>${songChordStrip(song.chords)}</div>
       ${hasBody
         ? `<div class="paper"><div id="sheet" class="${isTab ? '' : 'chord-sheet'}"></div></div>`
         : `<p class="empty">No tab or chord sheet in Woodshed yet. <a href="#/song/${song.id}/edit">Add one</a></p>`}
     </section>`);
   view.replaceChildren(el);
+
+  // Quick status buttons: PUT the whole song with the new status.
+  const statusErr = el.querySelector('#status-err');
+  el.querySelectorAll('[data-status-btn]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const status = b.dataset.statusBtn;
+      if (status === song.status) return;
+      const buttons = [...el.querySelectorAll('[data-status-btn]')];
+      buttons.forEach((x) => (x.disabled = true));
+      try {
+        const saved = await api(`/songs/${id}`, { method: 'PUT', body: { ...song, status } });
+        song.status = saved.status;
+        statusErr.hidden = true;
+        const tag = el.querySelector('#status-tag');
+        tag.className = `tag status-${song.status}`;
+        tag.textContent = STATUS_LABELS[song.status] ?? song.status;
+      } catch (ex) {
+        statusErr.textContent = ex.message;
+        statusErr.hidden = false;
+      } finally {
+        buttons.forEach((x) => {
+          x.disabled = false;
+          x.classList.toggle('on', x.dataset.statusBtn === song.status);
+          x.setAttribute('aria-pressed', x.dataset.statusBtn === song.status);
+        });
+      }
+    })
+  );
+
   if (!hasBody) return;
 
   const controls = el.querySelector('#controls');
@@ -224,7 +271,9 @@ export async function songView(view, id) {
     const chips = el.querySelector('#chords');
     const draw = () => {
       try {
-        const chords = renderChordPro(sheet, song.body, shift);
+        // The sheet's own chords follow the transpose; a sheet with none falls back to the chords saved on the song.
+        const rendered = renderChordPro(sheet, song.body, shift);
+        const chords = rendered.length ? rendered : song.chords;
         chips.hidden = !chords.length;
         chips.innerHTML = songChordStrip(chords);
         showErr('');
