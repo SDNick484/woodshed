@@ -47,7 +47,7 @@ test('router: matches :id and passes params', async () => {
 test('router: non-numeric id is 400', async () => {
   const r = new Router();
   r.add('GET', '/api/x/:id', () => assert.fail('should not be called'));
-  for (const bad of ['abc', '0', '-1', '7abc', '1.5']) {
+  for (const bad of ['abc', '0', '-1', '7abc', '1.5', '01', '9999999999999999']) {
     const { handled, res } = await call(r, 'GET', `/api/x/${bad}`);
     assert.equal(handled, true);
     assert.equal(res.status, 400, bad);

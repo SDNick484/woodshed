@@ -8,7 +8,8 @@
 // A path that matches only with another method gets 405.
 import { sendJson, readJson, httpError } from './http.js';
 
-const ID_RE = /^[1-9]\d{0,15}$/;
+// Up to 15 digits, so every id is a safe integer.
+const ID_RE = /^[1-9]\d{0,14}$/;
 
 export class Router {
   #routes = [];
