@@ -8,6 +8,10 @@ PORT=8484
 # 127.0.0.1 is tighter.
 HOST=0.0.0.0
 
+# Public hostname behind Cloudflare Access, e.g. guitar.example.com. Only used by
+# the installer to print the Cloudflare steps.
+WOODSHED_PUBLIC_HOST=
+
 # Scanning handwritten pages (optional). Without a key the Scan button is hidden.
 # This file holds a secret: chmod 600 /etc/conf.d/woodshed
 ANTHROPIC_API_KEY=

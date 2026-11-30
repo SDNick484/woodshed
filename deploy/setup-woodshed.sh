@@ -1,17 +1,20 @@
 #!/bin/sh
-# Installs or updates Woodshed on an Alpine LXC (written for CT 210 on pve).
+# Installs or updates Woodshed on an Alpine LXC (for example a Proxmox container).
 #
 # First install, or update to the latest main (same command both times):
 #   wget -qO- https://raw.githubusercontent.com/SDNick484/woodshed/main/deploy/setup-woodshed.sh | sh
 #
 # Optional settings, passed as environment variables:
 #   ANTHROPIC_API_KEY=sk-ant-...   enables photo scanning (saved to /etc/conf.d/woodshed)
+#   WOODSHED_PUBLIC_HOST=guitar.example.com
+#                                  your public hostname (saved to /etc/conf.d/woodshed;
+#                                  only used to print the Cloudflare steps)
 #   WOODSHED_PORT=8484             port to listen on (first install only; later edit conf.d)
 #   WOODSHED_REF=main              branch or tag to deploy
 #   e.g.  wget -qO- .../setup-woodshed.sh | ANTHROPIC_API_KEY=sk-ant-... sh
 #
 # Safe to re-run: keeps your database, photos and /etc/conf.d/woodshed.
-# Tip: take a Proxmox snapshot of the container first (pct snapshot 210 pre-woodshed).
+# Tip: take a Proxmox snapshot of the container first (pct snapshot <ctid> pre-woodshed).
 set -eu
 
 REPO_URL="https://github.com/SDNick484/woodshed.git"
@@ -32,11 +35,14 @@ die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 # might read stdin gets </dev/null.
 
 # ---------------------------------------------------------------- preflight
-[ "$(id -u)" -eq 0 ] || die "run as root (inside the container: pct enter 210)"
+[ "$(id -u)" -eq 0 ] || die "run as root (from the Proxmox host: pct enter <ctid>)"
 [ -f /etc/alpine-release ] || die "this script is for Alpine Linux"
 command -v rc-service >/dev/null 2>&1 || die "OpenRC not found"
 case "${ANTHROPIC_API_KEY:-}" in
   *[!A-Za-z0-9_-]*) die "ANTHROPIC_API_KEY contains unexpected characters" ;;
+esac
+case "${WOODSHED_PUBLIC_HOST:-}" in
+  *[!A-Za-z0-9.-]*) die "WOODSHED_PUBLIC_HOST must be a hostname like guitar.example.com" ;;
 esac
 case "${WOODSHED_PORT:-8484}" in
   ''|*[!0-9]*) die "WOODSHED_PORT must be a number" ;;
@@ -129,6 +135,17 @@ if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
   ok "saved API key to $CONF (scanning enabled)"
 fi
 
+if [ -n "${WOODSHED_PUBLIC_HOST:-}" ]; then
+  if grep -q '^WOODSHED_PUBLIC_HOST=' "$CONF"; then
+    sed -i "s|^WOODSHED_PUBLIC_HOST=.*|WOODSHED_PUBLIC_HOST=$WOODSHED_PUBLIC_HOST|" "$CONF"
+  else
+    printf 'WOODSHED_PUBLIC_HOST=%s\n' "$WOODSHED_PUBLIC_HOST" >>"$CONF"
+  fi
+  ok "public hostname $WOODSHED_PUBLIC_HOST"
+fi
+PUBLIC_HOST=$(sed -n 's/^WOODSHED_PUBLIC_HOST=//p' "$CONF" | tail -n1)
+PUBLIC_HOST=${PUBLIC_HOST:-guitar.example.com}
+
 PORT=$(sed -n 's/^PORT=//p' "$CONF" | tail -n1)
 PORT=${PORT:-8484}
 
@@ -181,8 +198,8 @@ esac
 cat <<EOF
 
 Next, in the Cloudflare dashboard (Zero Trust):
-  1. Tunnel → Public hostname: guitar.nickandrade.com → http://${IP:-<container-ip>}:$PORT
-  2. Access → Applications: self-hosted app for guitar.nickandrade.com,
+  1. Tunnel → Public hostname: $PUBLIC_HOST → http://${IP:-<container-ip>}:$PORT
+  2. Access → Applications: self-hosted app for $PUBLIC_HOST,
      Allow policy for your email (Woodshed has no login of its own).
 
 To update later, run this same command again.

@@ -133,14 +133,22 @@ Environment: `PORT` (8484), `HOST` (0.0.0.0), `WOODSHED_DATA` (./data),
 ANTHROPIC_API_KEY=sk-ant-... npm run dev
 ```
 
-## Deploy: Alpine LXC on Proxmox + Cloudflare (guitar.nickandrade.com)
+## Deploy: Alpine LXC on Proxmox + Cloudflare
 
-1. **Install on the LXC** (CT 210): from a root shell inside it (`pct enter 210`):
+The steps use `guitar.example.com` as the public hostname. Keep your own instance's
+values (hostname, container ID, port) in `deploy/deploy.env`, which git ignores: copy
+[`deploy/deploy.env.example`](deploy/deploy.env.example) and fill it in.
+
+1. **Install on the LXC**: from a root shell inside it (on the Proxmox host, `pct enter <ctid>`):
 
    ```sh
    wget -qO- https://raw.githubusercontent.com/SDNick484/woodshed/main/deploy/setup-woodshed.sh \
-     | ANTHROPIC_API_KEY=sk-ant-... sh        # key optional; enables photo scanning
+     | WOODSHED_PUBLIC_HOST=guitar.example.com ANTHROPIC_API_KEY=sk-ant-... sh
    ```
+
+   Both settings are optional. `WOODSHED_PUBLIC_HOST` is saved to `/etc/conf.d/woodshed`
+   and only used to print the Cloudflare steps for your hostname; the API key enables
+   photo scanning.
 
    [`deploy/setup-woodshed.sh`](deploy/setup-woodshed.sh) installs git/Node from apk
    (needs Node 22.5+, i.e. Alpine 3.21+; it won't replace a system Node other apps use),
@@ -152,11 +160,11 @@ ANTHROPIC_API_KEY=sk-ant-... npm run dev
    `/var/log/woodshed.log`, including one line per scan with its token usage.
 
 2. **Cloudflare tunnel**: add a public hostname to your existing tunnel:
-   `guitar.nickandrade.com` → `http://<lxc-ip>:8484` (or `http://localhost:8484`
+   `guitar.example.com` → `http://<lxc-ip>:8484` (or `http://localhost:8484`
    if cloudflared runs inside the same LXC).
 
 3. **Cloudflare Access**: add a self-hosted application for
-   `guitar.nickandrade.com` with an Allow policy for your email. The app has no
+   `guitar.example.com` with an Allow policy for your email. The app has no
    login of its own, so Access is what keeps it private.
 
 4. **Update later**: run the same `wget … | sh` command again. It keeps your database,
