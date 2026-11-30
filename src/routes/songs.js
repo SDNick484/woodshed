@@ -1,8 +1,9 @@
-// /api routes for songs, scanning, photos and config.
+// /api routes for songs, tags, scanning, photos and config.
 import { createReadStream, statSync } from 'node:fs';
 import path from 'node:path';
 import { sendJson, httpError } from '../http.js';
 import { SongStore, validateSong } from '../store/songs.js';
+import { STATUSES, parseLessonDay } from '../../public/model.js';
 import { transcribe, scanEnabled, ScanError, MODEL } from '../scan.js';
 
 const MAX_IMAGE_BYTES = 7_500_000; // stays under the API's 10 MB base64 limit
@@ -19,7 +20,7 @@ function sniffImageType(buf) {
  * @param {import('../router.js').Router} router
  * @param {{ db: import('node:sqlite').DatabaseSync, photos: import('../photos.js').PhotoStore, env: object }} deps
  */
-export function register(router, { db, photos }) {
+export function register(router, { db, photos, env }) {
   const store = new SongStore(db);
 
   // Works out which photo a saved song should point at, moving a freshly scanned
@@ -33,8 +34,14 @@ export function register(router, { db, photos }) {
   };
 
   router.add('GET', '/api/config', ({ res }) =>
-    sendJson(res, 200, { scan: scanEnabled(), model: scanEnabled() ? MODEL : null })
+    sendJson(res, 200, {
+      scan: scanEnabled(),
+      model: scanEnabled() ? MODEL : null,
+      lessonDay: parseLessonDay(env.WOODSHED_LESSON_DAY),
+    })
   );
+
+  router.add('GET', '/api/tags', ({ res }) => sendJson(res, 200, store.tags()));
 
   router.add('POST', '/api/scan', async ({ res, body }) => {
     if (!scanEnabled()) {
@@ -75,10 +82,21 @@ export function register(router, { db, photos }) {
     createReadStream(file).pipe(res);
   });
 
-  router.add('GET', '/api/songs', ({ res, query }) => sendJson(res, 200, store.list(query.get('q') ?? '')));
+  router.add('GET', '/api/songs', ({ res, query }) => {
+    const filters = {
+      q: query.get('q') ?? '',
+      status: query.get('status') ?? '',
+      track: query.get('track') ?? '',
+      style: query.get('style') ?? '',
+    };
+    if (filters.status && !STATUSES.includes(filters.status)) {
+      return sendJson(res, 400, { error: `status must be one of ${STATUSES.join(', ')}` });
+    }
+    return sendJson(res, 200, store.list(filters));
+  });
 
   router.add('POST', '/api/songs', async ({ res, body }) => {
-    const { song, error } = validateSong(await body());
+    const { song, error } = validateSong(await body(), { knownTags: store.tags() });
     if (error) return sendJson(res, 400, { error });
     song.photo = resolvePhoto(song.photo, null);
     return sendJson(res, 201, store.create(song));
@@ -90,10 +108,12 @@ export function register(router, { db, photos }) {
   });
 
   router.add('PUT', '/api/songs/:id', async ({ res, params, body }) => {
-    const { song, error } = validateSong(await body());
+    const { song, error } = validateSong(await body(), { knownTags: store.tags() });
     if (error) return sendJson(res, 400, { error });
     const existing = store.get(params.id);
     if (!existing) return sendJson(res, 404, { error: 'Not found' });
+    // Fields left out of the payload keep their current values.
+    for (const k of ['tracks', 'styles', 'chords', 'tab_url']) if (song[k] === undefined) song[k] = existing[k];
     song.photo = resolvePhoto(song.photo, existing.photo);
     const updated = store.update(params.id, song);
     if (existing.photo && existing.photo !== updated.photo) photos.remove(existing.photo);

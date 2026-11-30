@@ -51,7 +51,7 @@ CREATE TABLE songs_v2 (
 INSERT INTO songs_v2 (id, title, artist, status, format, body, bpm, notes, photo, created_at, updated_at)
   SELECT id, title, artist,
          CASE status WHEN 'comfortable' THEN 'playable' ELSE 'learning' END,
-         CASE WHEN trim(body, ' ' || char(9, 10, 13)) = '' THEN NULL ELSE format END,
+         CASE WHEN body = '' THEN NULL ELSE format END,
          body, bpm, notes, photo, created_at, updated_at
   FROM songs;
 DROP TABLE songs;
