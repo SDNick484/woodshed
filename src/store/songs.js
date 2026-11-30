@@ -1,12 +1,13 @@
 // Song queries and validation. Takes the DatabaseSync from openDb.
 //
-// Song JSON: { id, title, artist, status, tracks, styles, chords, tab_url, format, body,
-//              bpm, notes, photo, created_at, updated_at }
-// List item: the same without body, plus has_body and has_photo.
+// Song JSON: { id, title, artist, status, tracks, styles, chords, tab_url, tab, sheet,
+//              tab_photo, sheet_photo, bpm, notes, created_at, updated_at }
+// List item: the same without tab and sheet, plus has_tab, has_sheet and has_photo.
+// `tab` is alphaTex and `sheet` ChordPro; either may be empty. Neither is parsed here: a
+// tab or sheet that doesn't parse can still be saved as work in progress.
 import { STATUSES, DEFAULT_TRACKS, DEFAULT_STYLES, splitChords } from '../../public/model.js';
 import { parseChord } from '../../public/chords.js';
 
-export const FORMATS = ['chordpro', 'alphatex'];
 const MAX_CHORDS = 24;
 const MAX_TAGS = 10;
 const MAX_TAG_LENGTH = 40;
@@ -42,17 +43,18 @@ export class SongStore {
     }
     const rows = this.db
       .prepare(
-        `SELECT id, title, artist, status, chords, tab_url, format, bpm, notes, photo, created_at, updated_at,
-                body != '' AS has_body
+        `SELECT id, title, artist, status, chords, tab_url, tab_photo, sheet_photo, bpm, notes, created_at, updated_at,
+                tab != '' AS has_tab, sheet != '' AS has_sheet
          FROM songs ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
          ORDER BY updated_at DESC, id`
       )
       .all(...args);
     const tags = this.#tagsBySong();
-    return rows.map(({ has_body, ...r }) => ({
+    return rows.map(({ has_tab, has_sheet, ...r }) => ({
       ...this.#shape(r, tags.get(r.id)),
-      has_body: Boolean(has_body),
-      has_photo: r.photo !== null,
+      has_tab: Boolean(has_tab),
+      has_sheet: Boolean(has_sheet),
+      has_photo: r.tab_photo !== null || r.sheet_photo !== null,
     }));
   }
 
@@ -67,8 +69,8 @@ export class SongStore {
     return this.#tx(() => {
       const r = this.db
         .prepare(
-          `INSERT INTO songs (title, artist, status, format, body, bpm, notes, chords, tab_url, photo)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO songs (title, artist, status, tab, sheet, bpm, notes, chords, tab_url, tab_photo, sheet_photo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(...this.#values(song));
       const id = Number(r.lastInsertRowid);
@@ -81,8 +83,8 @@ export class SongStore {
     return this.#tx(() => {
       const r = this.db
         .prepare(
-          `UPDATE songs SET title = ?, artist = ?, status = ?, format = ?, body = ?, bpm = ?, notes = ?,
-             chords = ?, tab_url = ?, photo = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+          `UPDATE songs SET title = ?, artist = ?, status = ?, tab = ?, sheet = ?, bpm = ?, notes = ?,
+             chords = ?, tab_url = ?, tab_photo = ?, sheet_photo = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
            WHERE id = ?`
         )
         .run(...this.#values(song), id);
@@ -119,7 +121,10 @@ export class SongStore {
   }
 
   #values(s) {
-    return [s.title, s.artist, s.status, s.format, s.body, s.bpm, s.notes, (s.chords ?? []).join(' '), s.tab_url ?? null, s.photo ?? null];
+    return [
+      s.title, s.artist, s.status, s.tab ?? '', s.sheet ?? '', s.bpm, s.notes, (s.chords ?? []).join(' '),
+      s.tab_url ?? null, s.tab_photo ?? null, s.sheet_photo ?? null,
+    ];
   }
 
   #setTags(id, song) {
@@ -142,10 +147,11 @@ export class SongStore {
   }
 
   #shape(row, tags = { tracks: [], styles: [] }) {
-    const { id, title, artist, status, chords, tab_url, format, body, bpm, notes, photo, created_at, updated_at } = row;
-    const out = { id, title, artist, status, tracks: tags.tracks, styles: tags.styles, chords: splitChords(chords), tab_url, format };
-    if (body !== undefined) out.body = body;
-    return { ...out, bpm, notes, photo, created_at, updated_at };
+    const { id, title, artist, status, chords, tab_url, tab, sheet, tab_photo, sheet_photo, bpm, notes, created_at, updated_at } = row;
+    const out = { id, title, artist, status, tracks: tags.tracks, styles: tags.styles, chords: splitChords(chords), tab_url };
+    if (tab !== undefined) out.tab = tab;
+    if (sheet !== undefined) out.sheet = sheet;
+    return { ...out, tab_photo, sheet_photo, bpm, notes, created_at, updated_at };
   }
 
   #tx(fn) {
@@ -178,10 +184,14 @@ function cleanTags(input, field, known) {
   return { value: [...out.values()] };
 }
 
+/** A tab or sheet: undefined when left out, '' when blank, else the text as sent. */
+const part = (v) => (v === undefined ? undefined : String(v ?? '').trim() === '' ? '' : String(v));
+const photoField = (v) => (v === undefined ? undefined : v === null || v === '' ? null : String(v));
+
 /**
  * Validates and normalizes a song payload. Returns { song } or { error }.
  * Fields left out come back undefined where "keep what's there" makes sense on an
- * update: photo, tracks, styles, chords and tab_url.
+ * update: tab, sheet, tab_photo, sheet_photo, tracks, styles, chords and tab_url.
  * @param {object} input
  * @param {{ knownTags?: { tracks: string[], styles: string[] } }} [opts]  tags whose spelling wins
  */
@@ -193,13 +203,10 @@ export function validateSong(input, { knownTags } = {}) {
   const status = String(input.status ?? 'queued');
   if (!STATUSES.includes(status)) return { error: `status must be one of ${STATUSES.join(', ')}` };
 
-  const rawBody = String(input.body ?? '');
-  const hasBody = rawBody.trim() !== '';
-  let format = null;
-  if (hasBody) {
-    format = String(input.format ?? '');
-    if (!format) return { error: 'format is required with a tab or chord sheet' };
-    if (!FORMATS.includes(format)) return { error: `format must be one of ${FORMATS.join(', ')}` };
+  // A front end from before v3 would send its edit as format + body; refuse it rather than
+  // silently dropping the edit.
+  if ('format' in input || 'body' in input) {
+    return { error: 'format and body were replaced by tab and sheet; reload the page' };
   }
 
   let bpm = null;
@@ -249,8 +256,8 @@ export function validateSong(input, { knownTags } = {}) {
       title: title.slice(0, 200),
       artist: String(input.artist ?? '').trim().slice(0, 200),
       status,
-      format,
-      body: hasBody ? rawBody : '',
+      tab: part(input.tab),
+      sheet: part(input.sheet),
       bpm,
       notes: String(input.notes ?? ''),
       tracks: tracks.value,
@@ -258,7 +265,8 @@ export function validateSong(input, { knownTags } = {}) {
       chords,
       tab_url,
       // undefined = leave as is (on update); null = no photo; string = photo filename
-      photo: input.photo === undefined ? undefined : input.photo === null || input.photo === '' ? null : String(input.photo),
+      tab_photo: photoField(input.tab_photo),
+      sheet_photo: photoField(input.sheet_photo),
     },
   };
 }

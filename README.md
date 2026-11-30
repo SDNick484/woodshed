@@ -138,15 +138,20 @@ deploy/         OpenRC service + conf.d for an Alpine LXC
 
 ```
 GET    /api/songs?q=&status=&track=&style=
-                              list: songs without body, plus has_body and has_photo
+                              list: songs without tab and sheet, plus has_tab, has_sheet and has_photo
 GET    /api/songs/:id         full song: { id, title, artist, status, tracks[], styles[], chords[],
-                                tab_url, format, body, bpm, notes, photo, created_at, updated_at }
+                                tab_url, tab, sheet, tab_photo, sheet_photo, bpm, notes,
+                                created_at, updated_at }
+                              tab is alphaTex and sheet ChordPro; either or both may be empty
 POST   /api/songs             { title, artist?, status?, tracks?, styles?, chords?, tab_url?,
-                                format?, body?, bpm?, notes?, photo? }
+                                tab?, sheet?, tab_photo?, sheet_photo?, bpm?, notes? }
                               status: queued (default) | bring_to_lesson | learning | playable | mastered
-                              format is needed only with a body; chords must be names Woodshed knows
-PUT    /api/songs/:id         same shape; omit photo, tracks, styles, chords or tab_url to keep them
-DELETE /api/songs/:id         also deletes its photo and tags
+                              chords must be names Woodshed knows; a tab or sheet that doesn't
+                              parse is still saved. format or body (the pre-v3 fields) is a 400
+PUT    /api/songs/:id         same shape; omit tab, sheet, a photo, tracks, styles, chords or
+                                tab_url to keep it. A replaced photo's file is deleted; clearing
+                                a part keeps its photo
+DELETE /api/songs/:id         also deletes its photos and tags
 GET    /api/tags              { tracks[], styles[] }: the starting values plus every tag in use
 POST   /api/scan              { image: base64 JPEG/PNG/WebP, hint: "auto"|"alphatex"|"chordpro" }
                               → { draft, photo, uncertain[], errors[], warnings[], repaired, model, usage }

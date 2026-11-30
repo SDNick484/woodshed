@@ -138,8 +138,7 @@ test('app: existing songs API still works', async () => {
     const payload = {
       title: 'Test song',
       artist: 'Tester',
-      format: 'chordpro',
-      body: '[G]Hello [C]world',
+      sheet: '[G]Hello [C]world',
       bpm: 90,
       status: 'learning',
       notes: 'slow',
@@ -149,11 +148,12 @@ test('app: existing songs API still works', async () => {
     const id = created.json.id;
     assert.ok(Number.isInteger(id));
     assert.equal(created.json.title, 'Test song');
-    assert.equal(created.json.format, 'chordpro');
+    assert.equal(created.json.sheet, '[G]Hello [C]world');
+    assert.equal(created.json.tab, '');
 
     const got = await app.request('GET', `/api/songs/${id}`);
     assert.equal(got.status, 200);
-    assert.equal(got.json.body, '[G]Hello [C]world');
+    assert.equal(got.json.sheet, '[G]Hello [C]world');
     assert.equal(got.json.bpm, 90);
 
     const list = await app.request('GET', '/api/songs?q=Tester');

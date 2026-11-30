@@ -20,7 +20,7 @@ const summary = async () => {
 
 test('summary has every part, with sessions from the last 14 days only', async () => {
   const today = localToday();
-  const song = (await req('POST', '/api/songs', { title: 'Wonderwall', artist: 'Oasis', chords: 'Em7 G Dsus4', format: 'chordpro', body: '[G]Today is gonna be' })).json;
+  const song = (await req('POST', '/api/songs', { title: 'Wonderwall', artist: 'Oasis', chords: 'Em7 G Dsus4', sheet: '[G]Today is gonna be' })).json;
   const lesson = await req('POST', '/api/lessons', {
     date: addDays(today, -2),
     notes: 'Slow down.',
@@ -71,12 +71,12 @@ test('songs items have no body, only the fields an assistant needs', async () =>
     chords: 'A F#m D E',
     tab_url: 'https://www.songsterr.com/a/wsa/example-practice-song-tab-s123',
     notes: 'Capo 2',
-    format: 'chordpro',
-    body: '[A]la la la',
+    tab: '0.6.4',
+    sheet: '[A]la la la',
   });
   const { songs } = await summary();
   assert.ok(songs.length > 1); // the seed queue is there too
-  for (const s of songs) assert.equal('body' in s, false);
+  for (const s of songs) for (const k of ['tab', 'sheet', 'body']) assert.equal(k in s, false, k);
   const song = songs.find((s) => s.title === 'Practice Song');
   assert.deepEqual(song, {
     id: song.id,

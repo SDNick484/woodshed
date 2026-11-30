@@ -98,7 +98,7 @@ export default async function libraryView(view) {
         <span class="song-meta">${esc(s.artist || '—')}${s.bpm ? ` · ${s.bpm} bpm` : ''} · ${relTime(s.updated_at)}</span>
         <span class="song-tags">
           <span class="tag status-${s.status}">${esc(STATUS_LABELS[s.status] ?? s.status)}</span>
-          ${s.has_body ? `<span class="tag">${s.format === 'alphatex' ? 'tab' : 'chords'}</span>` : ''}
+          ${s.has_tab ? '<span class="tag">tab</span>' : ''}${s.has_sheet ? '<span class="tag">chords</span>' : ''}
         </span>
         ${
           s.tracks.length || s.styles.length
