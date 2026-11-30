@@ -334,6 +334,12 @@ test('v2 database moves each body and photo to its part', (t) => {
   assert.equal(by['Fixture nothing'].tab_photo, null);
   assert.equal(by['Fixture nothing'].sheet_photo, null);
   assert.deepEqual(tagsOf(db, by['Fixture tab'].id, 'track'), ['fixture']);
+  // The seeded practice pieces come through with their exact text, in the right part.
+  for (const seed of SEED_SONGS) {
+    const [has, empty] = seed.format === 'alphatex' ? ['tab', 'sheet'] : ['sheet', 'tab'];
+    assert.equal(by[seed.title][has], seed.body, seed.title);
+    assert.equal(by[seed.title][empty], '', seed.title);
+  }
   for (const gone of ['format', 'body', 'photo']) assert.ok(!columns(db, 'songs').includes(gone), gone);
   // The seed queue is not inserted twice.
   assert.equal(db.prepare("SELECT count(*) AS n FROM songs WHERE title = 'Zombie'").get().n, 1);
@@ -375,4 +381,9 @@ test('failed v2 -> v3 migration leaves the file unchanged', (t) => {
   const again = openDb(dir);
   assert.equal(version(again), 3);
   again.close();
+});
+
+test('the v2 fixture loads on the oldest supported SQLite (no unistr(), which is 3.50+)', () => {
+  // engines says node >= 22.5, whose bundled SQLite predates unistr(); the installer runs these tests.
+  assert.doesNotMatch(V2_SQL, /\bunistr\(/);
 });
