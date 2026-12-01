@@ -310,3 +310,23 @@ export function songWorkLayout(song, { canScan = false } = {}) {
   const music = songParts(song).length > 0;
   return { links: ['song', 'tab', ...(canScan ? ['scan'] : [])], music, empty: music ? null : ['add'] };
 }
+
+// ------------------------------------------------------------------ keyboard
+
+const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const ACTIVATABLE_TAGS = new Set(['BUTTON', 'A', 'SUMMARY']);
+
+/**
+ * Whether a key press should pause or resume the routine timer: a bare Space, not a held-down
+ * repeat, and not while the person is typing or has keyboard focus on something Space already
+ * activates (a button they tabbed to). `target` is the plain facts about the focused element:
+ * { tag, editable, focusVisible }. After a mouse click on a button, focusVisible is false, so
+ * Space still pauses instead of repeating that button.
+ */
+export function isPauseKey(key, { repeat = false, ctrl = false, alt = false, meta = false, shift = false } = {}, target = {}) {
+  if (key !== ' ' || repeat || ctrl || alt || meta || shift) return false;
+  const tag = String(target.tag ?? '').toUpperCase();
+  if (target.editable || TYPING_TAGS.has(tag)) return false;
+  if (ACTIVATABLE_TAGS.has(tag) && target.focusVisible) return false;
+  return true;
+}

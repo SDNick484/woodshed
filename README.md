@@ -47,7 +47,8 @@ play them back slowly with a moving cursor.
   its chord diagrams, or **Find tab**, **Scan a page** and **Add one** when it has neither.
   Playback stops when the block changes or the routine ends. The timer runs on the wall
   clock and is saved in the browser, so a locked phone or a reload resumes at the right block
-  and second; the screen stays on where Wake Lock is available.
+  and second; the screen stays on where Wake Lock is available. Press **Space** to pause and
+  resume (it is ignored while typing in a field or on a button focused with the keyboard).
 - **Practice log** (`#/log`): sessions with minutes, song, chord-change counts and tempos,
   plus charts for minutes per week, one-minute changes per chord pair and tempo per exercise
   against its target.

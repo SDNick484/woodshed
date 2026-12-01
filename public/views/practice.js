@@ -25,6 +25,7 @@ import {
   newPractice,
   restorePractice,
   fmtClock,
+  isPauseKey,
   totalMinutes,
   pairSuggestions,
   lastBest,
@@ -289,7 +290,33 @@ async function routineView(view) {
     if (isRunning()) lockScreen();
   }
   document.addEventListener('visibilitychange', onVisible);
+
+  // Space pauses and resumes the timer from anywhere on the active page.
+  const pauseTarget = (e) => {
+    const t = e.target instanceof Element ? e.target : document.body;
+    let focusVisible = false;
+    try {
+      focusVisible = t.matches(':focus-visible');
+    } catch {
+      focusVisible = true; // no :focus-visible: leave buttons alone rather than double-fire them
+    }
+    return { tag: t.tagName, editable: t.isContentEditable, focusVisible };
+  };
+  const spacePauses = (e) => mode === 'active' && !confirming && !practice.run.finished && isPauseKey(e.key, e, pauseTarget(e));
+  function onSpaceDown(e) {
+    if (!spacePauses(e)) return;
+    e.preventDefault(); // no page scroll, and no click on a button that still has focus
+    act('pause');
+  }
+  // Firefox clicks a focused button on keyup, so swallow that half of the press too.
+  function onSpaceUp(e) {
+    if (mode === 'active' && !confirming && isPauseKey(e.key, e, pauseTarget(e))) e.preventDefault();
+  }
+  document.addEventListener('keydown', onSpaceDown);
+  document.addEventListener('keyup', onSpaceUp);
   onLeave(() => {
+    document.removeEventListener('keydown', onSpaceDown);
+    document.removeEventListener('keyup', onSpaceUp);
     stopMusic();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', onVisible);
