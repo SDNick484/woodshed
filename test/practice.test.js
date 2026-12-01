@@ -12,6 +12,7 @@ import {
   newPractice,
   restorePractice,
   fmtClock,
+  isPauseKey,
   totalMinutes,
   songPairs,
   pairSuggestions,
@@ -371,4 +372,18 @@ test('songWorkLayout: Scan a page joins the row only when scanning is set up', (
 test('songWorkLayout: music when the song has a part; otherwise the empty state offers Add one', () => {
   assert.deepEqual(songWorkLayout({ id: 1, has_sheet: true }), { links: ['song', 'tab'], music: true, empty: null });
   assert.deepEqual(songWorkLayout({ id: 1, has_tab: false, has_sheet: false }), { links: ['song', 'tab'], music: false, empty: ['add'] });
+});
+
+test('isPauseKey: a bare Space pauses, unless typing, repeating, or on a keyboard-focused button', () => {
+  assert.equal(isPauseKey(' ', {}, { tag: 'BODY' }), true);
+  assert.equal(isPauseKey(' ', {}, {}), true);
+  assert.equal(isPauseKey('Enter', {}, { tag: 'BODY' }), false);
+  assert.equal(isPauseKey(' ', { repeat: true }, { tag: 'BODY' }), false);
+  for (const mod of ['ctrl', 'alt', 'meta', 'shift']) assert.equal(isPauseKey(' ', { [mod]: true }, { tag: 'BODY' }), false);
+  for (const tag of ['INPUT', 'textarea', 'SELECT']) assert.equal(isPauseKey(' ', {}, { tag }), false);
+  assert.equal(isPauseKey(' ', {}, { tag: 'DIV', editable: true }), false);
+  assert.equal(isPauseKey(' ', {}, { tag: 'BUTTON', focusVisible: true }), false);
+  assert.equal(isPauseKey(' ', {}, { tag: 'A', focusVisible: true }), false);
+  // Clicked with a mouse: the button keeps focus but it is not keyboard focus.
+  assert.equal(isPauseKey(' ', {}, { tag: 'BUTTON', focusVisible: false }), true);
 });
