@@ -1,6 +1,7 @@
 #!/sbin/openrc-run
-# OpenRC service for Woodshed.
-# Install:  cp deploy/woodshed.openrc /etc/init.d/woodshed && chmod +x /etc/init.d/woodshed
+# OpenRC service for Woodshed. Installed as /etc/init.d/woodshed by deploy/setup-woodshed.sh,
+# and by ha-deploy's release mode (deploy/app.toml) from the release it deploys.
+# By hand:  cp deploy/woodshed.openrc /etc/init.d/woodshed && chmod +x /etc/init.d/woodshed
 #           cp deploy/woodshed.confd  /etc/conf.d/woodshed
 #           rc-update add woodshed default && rc-service woodshed start
 
@@ -13,12 +14,21 @@ description="Woodshed guitar practice notebook"
 : "${PORT:=8484}"
 : "${HOST:=0.0.0.0}"
 
+# Under ha-deploy's release mode the code is the release that ${WOODSHED_DIR}/current points at;
+# after a plain install it is the checkout in ${WOODSHED_DIR} itself. /etc/conf.d/woodshed
+# names WOODSHED_DIR=/opt/woodshed either way, so the choice is made here.
+if [ -e "${WOODSHED_DIR}/current" ]; then
+	woodshed_code="${WOODSHED_DIR}/current"
+else
+	woodshed_code="${WOODSHED_DIR}"
+fi
+
 command="/usr/bin/node"
-command_args="--experimental-sqlite --disable-warning=ExperimentalWarning ${WOODSHED_DIR}/src/server.js"
+command_args="--experimental-sqlite --disable-warning=ExperimentalWarning ${woodshed_code}/src/server.js"
 command_user="${WOODSHED_USER}:${WOODSHED_USER}"
 command_background=true
 pidfile="/run/${RC_SVCNAME}.pid"
-directory="${WOODSHED_DIR}"
+directory="${woodshed_code}"
 output_log="/var/log/${RC_SVCNAME}.log"
 error_log="/var/log/${RC_SVCNAME}.log"
 

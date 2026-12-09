@@ -1,0 +1,44 @@
+# What ha-deploy's release mode needs to deploy this repo on every green merge to main
+# (https://github.com/SDNick484/ha-deploy, docs/contract.md). Nothing here is host specific: the
+# health URL and the pins this file must stay inside are in the deploy host's own registry.
+# deploy/rehearse.sh (the CI `release` job) runs a real adopt, deploy, and rollback with it.
+schema = 1
+service_user = "woodshed"
+# The Node app only. woodshed-mcp (its own user, its own pip venv in /opt/woodshed-mcp) stays
+# the installer's: it runs its installed copy of mcp/, not code from the release, so a deploy
+# does not need to restart it. Re-running the installer rebuilds it from the running release.
+services = ["woodshed"]
+# The same list as the first `apk add` in deploy/setup-woodshed.sh (test/release.test.js compares
+# them). git is the installer's (it clones the repo); the build only needs nodejs and npm.
+apk_packages = ["git", "nodejs", "npm"]
+# woodshed.db and photos/. Snapshotted before every deploy and put back after a failed one.
+data_dirs = ["/var/lib/woodshed"]
+build = ["sh", "deploy/build.sh"]
+# Changes to these alone don't change what runs, so they don't need a deploy.
+# The installer and woodshed-mcp's init script are not in a release: a change to them reaches the
+# host when the installer is run again.
+ignore_paths = [
+    ".dockerignore",
+    ".github",
+    ".gitignore",
+    "Dockerfile",
+    "README.md",
+    "compose.yaml",
+    "deploy/deploy.env.example",
+    "deploy/rehearse.sh",
+    "deploy/setup-woodshed.sh",
+    "deploy/woodshed-mcp.openrc",
+    "deploy/woodshed.confd",
+    "docs",
+    "mcp/README.md",
+    "mcp/deploy",
+    "mcp/scripts",
+    "mcp/shared.lock",
+    "mcp/tests",
+    "test",
+]
+
+# No migrate: the app migrates its schema when it starts (src/migrate.js, from openDb). No
+# [[cron]]: the app has no scheduled jobs.
+[init_scripts]
+woodshed = "deploy/woodshed.openrc"

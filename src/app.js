@@ -1,7 +1,7 @@
 // Builds Woodshed's request handler: /healthz, /api/* through the route table, and
 // static files (the UI plus the alphaTab and ChordSheetJS browser bundles straight
 // from node_modules). Listening happens in server.js, so tests can run it on port 0.
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
@@ -43,6 +43,18 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
+// The commit this code is: the first line of COMMIT beside src/ (ha-deploy writes it into each
+// release; the installer writes it after a plain install), or null without one. Read on every
+// request, never cached, so /healthz reports the release that is running.
+function readCommit(file) {
+  try {
+    const line = readFileSync(file, 'utf8').split('\n', 1)[0].trim();
+    return /^[0-9a-f]{40}$/.test(line) ? line : null;
+  } catch {
+    return null;
+  }
+}
+
 function serveStatic(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405).end();
@@ -82,11 +94,11 @@ function serveStatic(req, res, url) {
 }
 
 /**
- * @param {{ dataDir: string, env?: object }} opts
+ * @param {{ dataDir: string, env?: object, commitFile?: string }} opts
  * @returns {{ handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>,
  *   db: import('node:sqlite').DatabaseSync, close: () => void }}
  */
-export function createApp({ dataDir, env = process.env }) {
+export function createApp({ dataDir, env = process.env, commitFile = path.join(ROOT, 'COMMIT') }) {
   const db = openDb(dataDir);
   const photos = new PhotoStore(dataDir);
   photos.sweepPending();
@@ -100,7 +112,11 @@ export function createApp({ dataDir, env = process.env }) {
   async function handler(req, res) {
     const url = new URL(req.url, 'http://localhost');
     try {
-      if (url.pathname === '/healthz') return sendJson(res, 200, { ok: true });
+      // No login, on every address: ha-deploy compares commit with the release it deployed, and
+      // woodshed-mcp only needs the 200.
+      if (url.pathname === '/healthz') {
+        return sendJson(res, 200, { ok: true, status: 'ok', commit: readCommit(commitFile) });
+      }
       if (url.pathname.startsWith('/api/')) {
         if (!(await router.handle(req, res, url))) sendJson(res, 404, { error: 'Not found' });
         return;

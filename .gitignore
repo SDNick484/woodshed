@@ -8,3 +8,6 @@ deploy/deploy.env
 
 # Brainstorming mockups (superpowers visual companion)
 .superpowers/
+
+# Written by the installer beside a plain install (what /healthz reports as commit)
+/COMMIT

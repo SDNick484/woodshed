@@ -14,7 +14,11 @@ import { createApp } from '../src/app.js';
 export async function startApp(opts = {}) {
   const ownDir = !opts.dataDir;
   const dataDir = opts.dataDir ?? mkdtempSync(path.join(tmpdir(), 'woodshed-test-'));
-  const app = createApp({ dataDir, env: opts.env ?? {} });
+  const app = createApp({
+    dataDir,
+    env: opts.env ?? {},
+    commitFile: opts.commitFile ?? path.join(dataDir, 'no-such-COMMIT'),
+  });
   const server = http.createServer(app.handler);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
