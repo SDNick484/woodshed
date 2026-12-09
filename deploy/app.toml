@@ -15,8 +15,7 @@ apk_packages = ["git", "nodejs", "npm"]
 data_dirs = ["/var/lib/woodshed"]
 build = ["sh", "deploy/build.sh"]
 # Changes to these alone don't change what runs, so they don't need a deploy.
-# The installer and woodshed-mcp's init script are not in a release: a change to them reaches the
-# host when the installer is run again.
+# The installer is not in a release: a change to it reaches the host when it is run again.
 ignore_paths = [
     ".dockerignore",
     ".github",
@@ -27,8 +26,6 @@ ignore_paths = [
     "deploy/deploy.env.example",
     "deploy/rehearse.sh",
     "deploy/setup-woodshed.sh",
-    "deploy/woodshed-mcp.openrc",
-    "deploy/woodshed.confd",
     "docs",
     "mcp/README.md",
     "mcp/deploy",

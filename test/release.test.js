@@ -79,9 +79,11 @@ test('release: the build ships what the app runs, and nothing the deployer write
     'public/index.html',
     'node_modules/@coderline/alphatab/dist',
     'node_modules/chordsheetjs/lib',
-    // what the installer builds woodshed-mcp from
+    // what the installer reads from the running code under release mode
     'mcp/pyproject.toml',
     'mcp/src/woodshed_mcp/http.py',
+    'deploy/woodshed-mcp.openrc',
+    'deploy/woodshed.confd',
   ]) {
     assert.ok(existsSync(path.join(out, f)), f);
   }

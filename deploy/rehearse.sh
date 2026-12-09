@@ -245,6 +245,7 @@ cmp -s /etc/init.d/$SERVICE $DEST/current/deploy/woodshed.openrc || fail "the in
 [ "$(server_pid)" = "$pid" ] || fail "the installer restarted the service"
 wait_commit "$B" || fail "after the installer health reports '$(health_commit)', expected B"
 cmp -s /opt/woodshed-mcp/COMMIT "$DEST/releases/$B/COMMIT" || fail "woodshed-mcp's COMMIT is not B's"
+cmp -s /etc/init.d/woodshed-mcp "$DEST/releases/$B/deploy/woodshed-mcp.openrc" || fail "woodshed-mcp's init script is not B's"
 wait_mcp "$B" || fail "after the installer woodshed-mcp reports '$(mcp_commit)', expected B"
 markers "the installer"
 ok "the installer left the releases, the init script, and the running service alone, and rebuilt woodshed-mcp from B"

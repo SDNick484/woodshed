@@ -172,7 +172,7 @@ if [ "$RELEASE" = 0 ]; then
 fi
 
 if [ ! -f "$CONF" ]; then
-  install -m 0600 "$APP_DIR/deploy/woodshed.confd" "$CONF"
+  install -m 0600 "$CODE_DIR/deploy/woodshed.confd" "$CONF"
   sed -i "s/^PORT=.*/PORT=${WOODSHED_PORT:-8484}/" "$CONF"
   ok "created $CONF"
 else
@@ -301,7 +301,7 @@ else
   else
     rm -f "$MCP_DIR/COMMIT"
   fi
-  install -m 0755 "$APP_DIR/deploy/woodshed-mcp.openrc" "$MCP_INIT"
+  install -m 0755 "$CODE_DIR/deploy/woodshed-mcp.openrc" "$MCP_INIT"
   ok "woodshed-mcp in $MCP_DIR; installed $MCP_INIT"
 
   MCP_PORT=$(conf_get MCP_HTTP_PORT)
