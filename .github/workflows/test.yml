@@ -62,3 +62,14 @@ jobs:
       - run: python scripts/sync_shared.py --check
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+  # ha-deploy's release mode (deploy/app.toml): a real adopt, deploy, and rollback with the pinned
+  # deployer, in Alpine of the deploy host's release. The deploy host's registry names this job in
+  # checks=, so nothing is deployed until it passes. It also runs `ha-deploy manifest-check`.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rehearse adopt, deploy, and rollback
+        run: docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/rehearse.sh

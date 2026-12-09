@@ -259,6 +259,40 @@ values (hostname, container ID, port) in `deploy/deploy.env`, which git ignores:
    lets Claude read the practice record and log sessions. It stays off until configured:
    see [`docs/mcp-setup.md`](docs/mcp-setup.md).
 
+### Release mode (ha-deploy)
+
+[ha-deploy](https://github.com/SDNick484/ha-deploy) can deploy every green merge to `main`
+instead of re-running the installer by hand. What it needs from this repo
+([its contract](https://github.com/SDNick484/ha-deploy/blob/main/docs/contract.md)):
+
+- [`deploy/app.toml`](deploy/app.toml): the manifest. Service `woodshed`, run as user
+  `woodshed`, data in `/var/lib/woodshed` (snapshotted before each deploy and put back after a
+  failed one), and the same apk packages as the installer.
+- [`deploy/build.sh`](deploy/build.sh): builds a release unprivileged: `src/`, `public/`,
+  `package.json`, and `npm ci --omit=dev`, plus what the installer reads from the running code
+  (`mcp/`, woodshed-mcp's init script, and the settings template).
+- [`deploy/woodshed.openrc`](deploy/woodshed.openrc): runs from `/opt/woodshed/current` when it
+  exists, else from the plain install in `/opt/woodshed`.
+- `/healthz`: `{"ok": true, "status": "ok", "commit": "<sha>"}`, on every address with no login.
+  `commit` is the first line of `COMMIT` beside `src/`, read on every request (ha-deploy writes
+  it into each release; the installer writes it after a plain install).
+
+Once `/opt/woodshed/current` exists the installer leaves `/opt/woodshed`, `/etc/init.d/woodshed`,
+and the running service alone. Run it again after adopting, and whenever you want woodshed-mcp
+updated: it still adds new settings to `/etc/conf.d/woodshed`, and rebuilds woodshed-mcp (its
+venv, `COMMIT`, and init script) from the release that is running. A deploy restarts only
+`woodshed`; woodshed-mcp keeps running its installed copy.
+
+The registry line on the deploy host:
+
+```
+woodshed name="Woodshed" mode=release repo=SDNick484/woodshed user=woodshed checks="release" src=/srv/<group>/woodshed dest=/opt/woodshed service=woodshed health=http://127.0.0.1:8484/healthz
+```
+
+The CI job `release` runs [`deploy/rehearse.sh`](deploy/rehearse.sh) in Alpine: the plain
+install, then a real adopt, a deploy, and a rollback of a commit that cannot start, with the
+pinned ha-deploy. `test/release.test.js` keeps the manifest, the build, and the installer in step.
+
 ### Upgrading to the practice-notebook schema (v2)
 
 The first start after this update migrates the database once:

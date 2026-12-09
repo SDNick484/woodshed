@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { Router } from '../src/router.js';
 import { isDate, httpError } from '../src/http.js';
 import { startApp } from './helpers.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 /** A minimal stand-in for ServerResponse that records what sendJson wrote. */
 function fakeRes() {
@@ -107,14 +110,36 @@ test('httpError carries a status', () => {
   assert.equal(e.message, 'taken');
 });
 
-test('app: /healthz is ok', async () => {
+test('app: /healthz is ok, with no commit when there is no COMMIT file', async () => {
   const app = await startApp();
   try {
     const r = await app.request('GET', '/healthz');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { ok: true });
+    assert.deepEqual(r.json, { ok: true, status: 'ok', commit: null });
   } finally {
     await app.close();
+  }
+});
+
+test('app: /healthz reports the first line of COMMIT, read on every request', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'woodshed-commit-'));
+  const commitFile = path.join(dir, 'COMMIT');
+  const a = 'a'.repeat(40);
+  const b = '0123456789abcdef0123456789abcdef01234567';
+  writeFileSync(commitFile, `${a}\nSDNick484/woodshed\n`);
+  const app = await startApp({ commitFile });
+  try {
+    assert.deepEqual((await app.request('GET', '/healthz')).json, { ok: true, status: 'ok', commit: a });
+    // a deploy swaps the release under a running process only by restarting it, but the
+    // contract is "read per request": a changed file shows up without a restart
+    writeFileSync(commitFile, `${b}\nSDNick484/woodshed\n`);
+    assert.equal((await app.request('GET', '/healthz')).json.commit, b);
+    // anything that isn't a full SHA is no commit, not a wrong one
+    writeFileSync(commitFile, 'not-a-sha\n');
+    assert.equal((await app.request('GET', '/healthz')).json.commit, null);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
