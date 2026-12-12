@@ -5,8 +5,23 @@
 // lowercase name, loads /views/<name>.js and calls its default export as
 // default(view, rest), where rest is like '', '/new' or '/12/edit'.
 import { esc, api, runTeardown } from '/lib.js';
+import { metronome } from '/metroplayer.js';
 
 const view = document.getElementById('view');
+
+// The Metronome tab's metronome keeps going from page to page. While it runs and another
+// page is open, a small pill shows its tempo (a way back to the tab) and a stop button.
+const mini = document.getElementById('metro-mini');
+const miniBpm = document.getElementById('metro-mini-bpm');
+const onMetronomeTab = () => /^#\/metronome(\/|$)/.test(location.hash);
+function showMini() {
+  const show = metronome.isRunning() && !onMetronomeTab();
+  mini.hidden = !show;
+  document.body.classList.toggle('metro-mini-shown', show);
+  miniBpm.textContent = String(metronome.settings.bpm);
+}
+metronome.subscribe(showMini);
+document.getElementById('metro-mini-stop').addEventListener('click', () => metronome.stop());
 
 const NOT_FOUND = '<p class="empty">Page not found. <a href="#/">Back to the library</a></p>';
 
@@ -42,6 +57,7 @@ async function conventionRoute(hash) {
 
 async function route() {
   runTeardown();
+  showMini();
   document.title = 'Woodshed';
   window.scrollTo(0, 0);
   const hash = location.hash.replace(/^#/, '') || '/';

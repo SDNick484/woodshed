@@ -322,11 +322,31 @@ label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 .chords-used { gap: 8px; }
 .chords-used .box-card { flex: 0 0 auto; }
 
-@media (max-width: 560px) {
-  .top-actions { gap: 6px; }
+/* The Metronome tab's metronome, while it runs and another page is open. */
+.metro-mini {
+  position: fixed; z-index: 20;
+  right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex; align-items: stretch; height: 44px;
+  background: var(--wood-800); border: 1px solid var(--accent); border-radius: 999px; overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+.metro-mini[hidden] { display: none; }
+.metro-mini a { display: flex; align-items: center; padding: 0 8px 0 16px; text-decoration: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent-hi); }
+.metro-mini a::after { content: "bpm"; margin-left: 4px; font-weight: 400; font-size: .74rem; color: var(--wood-400); }
+.metro-mini button { display: flex; align-items: center; justify-content: center; width: 46px; padding: 0; border: 0; border-left: 1px solid var(--wood-600); background: none; color: var(--cream); cursor: pointer; }
+.metro-mini button svg { width: 20px; height: 20px; }
+.metro-mini a:focus-visible, .metro-mini button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Room at the foot of the page, so the pill never sits on the last of it. */
+body.metro-mini-shown main { padding-bottom: 76px; }
+
+/* Seven nav buttons with their names do not fit beside the brand until the page is wide. */
+@media (max-width: 899px) {
   .top-actions .lbl { display: none; }
-  .top-actions .btn { min-width: 42px; }
-  /* Six nav buttons leave no room for the name on a phone; the logo still links home. */
+}
+@media (max-width: 560px) {
+  .top-actions { gap: 4px; }
+  .top-actions .btn { min-width: 38px; padding: 0 9px; }
+  /* No room for the name on a phone either; the logo still links home. */
   .brand span { display: none; }
   .fb-chord-name { font-size: 1.6rem; }
   .fb-search { flex-basis: 100%; }

@@ -2,7 +2,7 @@
 // AudioContext so the tests need no browser.
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { beatTimes, clampBpm, TapTempo, Metronome } from '../public/metronome.js';
+import { beatTimes, clampBpm, TapTempo, Metronome, PAGE_CLICK_EVENT } from '../public/metronome.js';
 
 test('beatTimes at 120 bpm: five beats, accents on 0 and 4', () => {
   const beats = beatTimes({ start: 0, bpm: 120, fromBeat: 0, until: 2.01, beatsPerBar: 4 });
@@ -160,4 +160,20 @@ test('Metronome imports and constructs without an AudioContext', () => {
   assert.equal(metro.running, false);
   metro.stop(); // stopping a metronome that never started is harmless
   assert.equal(metro.running, false);
+});
+
+test('Metronome tells the page when it starts, so the Metronome tab can stop its own', (t) => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  t.after(() => mock.timers.reset());
+  const page = new EventTarget();
+  globalThis.document = page;
+  t.after(() => delete globalThis.document);
+  let heard = 0;
+  page.addEventListener(PAGE_CLICK_EVENT, () => (heard += 1));
+  const metro = new Metronome({ context: new FakeContext() });
+  metro.start(100);
+  assert.equal(heard, 1);
+  metro.setBpm(120);
+  assert.equal(heard, 1, 'a tempo change is not a start');
+  metro.stop();
 });

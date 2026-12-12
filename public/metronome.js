@@ -6,6 +6,12 @@ export const MIN_BPM = 30;
 export const MAX_BPM = 250;
 export const DEFAULT_BPM = 80;
 
+/**
+ * Fired on the document when one of these starts, so the Metronome tab's player
+ * (public/metroplayer.js), which keeps going from page to page, can stop.
+ */
+export const PAGE_CLICK_EVENT = 'woodshed:page-metronome-start';
+
 const LOOK_AHEAD = 0.1; // seconds of beats scheduled ahead of the audio clock
 const INTERVAL = 25; // ms between scheduler runs
 const RAMP = 0.005; // 5 ms gain ramps, so clicks, starts and stops don't pop
@@ -98,6 +104,7 @@ export class Metronome {
     this.#next = 0;
     this.timer = setInterval(() => this.#schedule(), INTERVAL);
     this.#schedule();
+    globalThis.document?.dispatchEvent(new Event(PAGE_CLICK_EVENT));
   }
 
   // While running, the beat after the last scheduled one is the first at the new tempo: the
