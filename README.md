@@ -48,6 +48,13 @@ play them back slowly with a moving cursor.
   Playback stops when the block changes or the routine ends. The timer runs on the wall
   clock and is saved in the browser, so a locked phone or a reload resumes at the right block
   and second; the screen stays on where Wake Lock is available.
+- **Metronome** (`#/metronome`) on its own tab: 30 to 240 bpm with step buttons, a slider
+  and tap tempo; 2 to 7 beats in a bar; 1 to 4 clicks per beat (eighths, triplets,
+  sixteenths); and a tap on any beat makes it normal, accented or muted. Watch it as a
+  ring, bars or a swinging ball. Settings are kept in the browser. It keeps going while you
+  open other pages, with a small pill in the corner to get back to it or stop it; it stops
+  when the song or practice page starts its own metronome, or when the page is hidden. The
+  screen stays on while it runs, where Wake Lock is available.
 - **Practice log** (`#/log`): sessions with minutes, song, chord-change counts and tempos,
   plus charts for minutes per week, one-minute changes per chord pair and tempo per exercise
   against its target.
@@ -125,10 +132,14 @@ src/photos.js   Photo storage (pending uploads → saved with a song)
 src/seed.js     Practice pieces, the starter song queue, the default routine
 public/         index.html, style.css, icon, manifest
 public/app.js        Hash router: explicit routes, then /views/<name>.js by convention
-public/views/        One module per page (library, song, edit, scan, practice, log, lessons)
+public/views/        One module per page (library, song, edit, scan, practice, log, lessons, metronome)
 public/lib.js        DOM and fetch helpers shared by the views
 public/model.js      Statuses, tags, lesson-day and chord-pair helpers (browser and server)
 public/metronome.js  Metronome (accents, tap tempo) for chord sheets and the routine
+public/metrosettings.js  Metronome tab: settings and click timing (pure)
+public/metroplayer.js    Metronome tab: the app's one player, kept across pages
+public/metroviews.js     Metronome tab: ring, bars and swing drawings
+public/keepawake.js      Screen Wake Lock, held while the Metronome tab's player runs
 public/routine.js    Routine timer: a pure wall-clock state machine with catch-up
 public/practicelogic.js  Practice page helpers: saved run, pair suggestions, review prefill
 public/sessionform.js    Practice session form shared by the log and the routine

@@ -1,0 +1,76 @@
+/* The Metronome tab (#/metronome). Ported from Between Lessons; the general pieces it
+   relies on there (page head, cards, chip pickers) are scoped to this page here. */
+.metronome-page { max-width: 760px; margin: 0 auto; }
+.metronome-page .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.metronome-page .page-head h1 { margin: 0; font-size: 1.5rem; }
+.metronome-page .page-head .seg { margin-bottom: 0; max-width: 100%; }
+.metronome-page .card { background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
+.metronome-page .card h3 { margin: 12px 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--cream-dim); }
+.metronome-page .chip-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.metronome-page .chip-picker button { min-height: 40px; min-width: 44px; padding: 0 12px; background: var(--wood-700); border: 1px solid var(--wood-600); border-radius: 8px; cursor: pointer; }
+.metronome-page .chip-picker button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.metronome-page .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.metronome-page .form-error[hidden] { display: none; }
+.m-stage { display: flex; align-items: center; justify-content: center; height: 244px; margin-bottom: 14px; padding: 12px; background: var(--wood-800); border: 1px solid var(--wood-700); border-radius: var(--radius); }
+.m-card { display: grid; gap: 12px; }
+.m-tempo { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.m-tempo .btn { flex: 1 1 0; min-width: 40px; max-width: 64px; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.m-bpm { flex: none; display: flex; flex-direction: column; align-items: center; line-height: 1; min-width: 3.2ch; padding: 0 4px; }
+.m-bpm b { font-size: 2.9rem; font-variant-numeric: tabular-nums; }
+.m-bpm small { margin-top: 2px; color: var(--wood-400); font-size: .8rem; }
+#m-slider { width: 100%; min-height: 36px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.m-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.metronome-page .chip-picker button[aria-checked=true] { background: var(--accent); border-color: var(--accent); color: var(--wood-900); font-weight: 600; }
+.metronome-page .card > h3:first-child { margin-top: 0; }
+.m-subs { display: grid; grid-template-columns: repeat(4, 1fr); }
+.m-subs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 48px; padding: 4px 2px; line-height: 1.1; }
+.m-subs small { font-size: .7rem; font-weight: 400; opacity: .85; }
+
+/* Shared by the three views: how a beat looks when it is accented, muted, and sounding. */
+.m-stage [data-beat] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.m-stage [data-beat]:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 3px; }
+
+/* ring */
+.m-ring { width: 220px; height: 220px; flex: none; overflow: visible; }
+.wedge { fill: var(--wood-600); transition: fill .25s; }
+.wedge.accent { fill: #6b4423; }
+.wedge.mute { fill: transparent; stroke: var(--wood-600); stroke-width: 2; stroke-dasharray: 5 4; }
+.wedge.now { fill: var(--cream); transition: none; }
+.wedge.accent.now { fill: var(--accent-hi); }
+.wedge.mute.now { fill: transparent; stroke: var(--cream); }
+.subdot { fill: var(--wood-600); pointer-events: none; }
+.subdot.now { fill: var(--cream); }
+.ring-num { fill: var(--cream); font-size: 46px; font-weight: 800; text-anchor: middle; pointer-events: none; }
+.ring-of { fill: var(--wood-400); font-size: 12px; text-anchor: middle; pointer-events: none; }
+
+/* bars */
+.pads { display: flex; gap: 8px; align-items: flex-end; justify-content: center; width: 100%; height: 200px; }
+.pad { flex: 0 1 40px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; padding: 0; border: 0; background: none; }
+.pad-bar { display: block; width: 100%; height: 90px; border-radius: 8px; background: var(--wood-600); transition: background .25s; }
+.pad.accent .pad-bar { height: 140px; background: #6b4423; }
+.pad.mute .pad-bar { height: 26px; background: transparent; border: 2px dashed var(--wood-600); }
+.pad.now .pad-bar { background: var(--cream); transition: none; }
+.pad.accent.now .pad-bar { background: var(--accent-hi); }
+.pad.mute.now .pad-bar { background: transparent; border-color: var(--cream); }
+.pad-subs { display: flex; gap: 3px; min-height: 6px; }
+.pad-sub { width: 6px; height: 6px; border-radius: 50%; background: var(--wood-600); }
+.pad-sub.now { background: var(--cream); }
+.pad-num { color: var(--wood-400); font-size: .78rem; line-height: 1; }
+
+/* swing */
+.swing { width: 100%; max-width: 420px; }
+.swing-svg { display: block; width: 100%; height: auto; }
+.swing-track { fill: var(--wood-900); transition: fill .3s; }
+.swing-track.flash { fill: #6b4423; transition: none; }
+.swing-ball { fill: var(--cream); }
+.swing-tick { stroke: var(--wood-600); stroke-width: 3; stroke-linecap: round; }
+.swing-tick.now { stroke: var(--cream); }
+.swing-dots { display: flex; gap: 4px; justify-content: center; margin-top: 8px; }
+.dot { position: relative; width: 40px; height: 40px; padding: 0; border: 0; background: none; }
+.dot::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--wood-600); transition: background .25s; }
+.dot.accent::before { background: #6b4423; outline: 2px solid var(--accent); }
+.dot.mute::before { background: transparent; border: 2px dashed var(--wood-600); }
+.dot.now::before { background: var(--cream); transition: none; }
+.dot.accent.now::before { background: var(--accent-hi); }
+.dot.mute.now::before { background: transparent; border-color: var(--cream); }
+@media (prefers-reduced-motion: reduce) { .wedge, .pad-bar, .dot::before, .swing-track { transition: none; } }
