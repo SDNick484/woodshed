@@ -216,7 +216,8 @@ async def test_an_admitted_token_with_everyday_can_log(woodshed):
 
 
 @pytest.mark.anyio
-async def test_healthz_follows_the_apps_health(woodshed):
+async def test_healthz_follows_the_apps_health(woodshed, monkeypatch):
+    monkeypatch.setattr(remote, "HEALTH_CHECK_INTERVAL", 0)  # ask on every request, not every few seconds
     async with running(settings(woodshed)) as base, httpx2.AsyncClient() as h:
         for path in ("/healthz", f"{http.DEFAULT_PATH}/healthz"):
             ok = await h.get(f"{base}{path}")
