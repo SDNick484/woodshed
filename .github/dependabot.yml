@@ -1,0 +1,38 @@
+# Dependabot keeps the pinned action SHAs in .github/workflows/, the versions in package.json and
+# package-lock.json, the dependency bounds in mcp/pyproject.toml, and the base image in the
+# Dockerfile current. Weekly and grouped: at most one PR per ecosystem on a Monday. The MCP server's
+# shared bounds (mcp, pyjwt, uvicorn) follow mcp-server-shared: take those bumps there first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /mcp
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docker:
+        patterns: ["*"]
