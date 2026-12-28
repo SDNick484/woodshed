@@ -1,13 +1,17 @@
 // Builds Woodshed's request handler: /healthz, /api/* through the route table, and
 // static files (the UI plus the alphaTab and ChordSheetJS browser bundles straight
-// from node_modules). Listening happens in server.js, so tests can run it on port 0.
-import { createReadStream, readFileSync, statSync } from 'node:fs';
+// from node_modules), gzipped when the browser accepts it. Listening happens in server.js, so
+// tests can run it on port 0.
+import { readFileSync, statSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { PhotoStore } from './photos.js';
 import { Router } from './router.js';
-import { sendJson } from './http.js';
+import { httpError, sendJson } from './http.js';
+import { acceptsGzip, GzipCache, isCompressible } from './gzip.js';
 import * as songs from './routes/songs.js';
 import * as lessons from './routes/lessons.js';
 import * as sessions from './routes/sessions.js';
@@ -55,7 +59,12 @@ function readCommit(file) {
   }
 }
 
-function serveStatic(req, res, url) {
+// A read error is reported without the server's path; the cause goes to the log.
+const unreadable = (cause) => {
+  throw Object.assign(httpError(500, 'Could not read the file'), { cause });
+};
+
+async function serveStatic(req, res, url, { mounts, cache }) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405).end();
     return;
@@ -67,7 +76,7 @@ function serveStatic(req, res, url) {
     res.writeHead(400).end();
     return;
   }
-  for (const [prefix, dir] of STATIC_MOUNTS) {
+  for (const [prefix, dir] of mounts) {
     if (!pathname.startsWith(prefix)) continue;
     let rel = pathname.slice(prefix.length);
     if (rel === '' || rel.endsWith('/')) rel += 'index.html';
@@ -81,24 +90,55 @@ function serveStatic(req, res, url) {
     }
     if (!st.isFile()) break;
     const isVendor = prefix.startsWith('/vendor/');
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
+    const ext = path.extname(file).toLowerCase();
+    const headers = {
+      'Content-Type': MIME[ext] ?? 'application/octet-stream',
       'Content-Length': st.size,
       'Cache-Control': isVendor ? 'public, max-age=604800' : 'no-cache',
+    };
+    if (isCompressible(ext)) {
+      headers.Vary = 'Accept-Encoding';
+      if (acceptsGzip(req.headers['accept-encoding'])) {
+        const body = await cache.get(file, st).catch(unreadable);
+        if (body) {
+          headers['Content-Encoding'] = 'gzip';
+          headers['Content-Length'] = body.length;
+          res.writeHead(200, headers);
+          return void res.end(req.method === 'HEAD' ? undefined : body);
+        }
+      }
+    }
+    // Opened before the headers go out, so a file that cannot be read still gets an error.
+    const handle = await open(file).catch(unreadable);
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') {
+      await handle.close();
+      return void res.end();
+    }
+    // pipeline closes the file and drops the response when a read or the client fails.
+    pipeline(handle.createReadStream(), res, (err) => {
+      if (err && err.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(err);
     });
-    if (req.method === 'HEAD') return void res.end();
-    createReadStream(file).pipe(res);
     return;
   }
   res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
 }
 
 /**
- * @param {{ dataDir: string, env?: object, commitFile?: string }} opts
+ * `mounts` and `gzip` are for tests.
+ * @param {{ dataDir: string, env?: object, commitFile?: string,
+ *   mounts?: [string, string][], gzip?: (data: Buffer) => Promise<Buffer> }} opts
  * @returns {{ handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>,
  *   db: import('node:sqlite').DatabaseSync, close: () => void }}
  */
-export function createApp({ dataDir, env = process.env, commitFile = path.join(ROOT, 'COMMIT') }) {
+export function createApp({
+  dataDir,
+  env = process.env,
+  commitFile = path.join(ROOT, 'COMMIT'),
+  mounts = STATIC_MOUNTS,
+  gzip,
+}) {
+  const statics = { mounts, cache: new GzipCache(gzip) };
   const db = openDb(dataDir);
   const photos = new PhotoStore(dataDir);
   photos.sweepPending();
@@ -121,7 +161,7 @@ export function createApp({ dataDir, env = process.env, commitFile = path.join(R
         if (!(await router.handle(req, res, url))) sendJson(res, 404, { error: 'Not found' });
         return;
       }
-      serveStatic(req, res, url);
+      await serveStatic(req, res, url, statics);
     } catch (err) {
       const status = err.status ?? 500;
       if (status === 500) console.error(err);

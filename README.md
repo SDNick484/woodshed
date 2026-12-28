@@ -122,6 +122,7 @@ src/server.js   Entry point: reads the environment, listens, handles signals
 src/app.js      createApp(): /healthz, the /api route table, static files
 src/router.js   Tiny route table (`/api/songs/:id`, 405s, `Bad id`)
 src/http.js     sendJson, readJson, httpError, isDate
+src/gzip.js     gzip for static files: compressed once, kept in memory
 src/routes/     One module per API area (songs, lessons, sessions, routine, coach)
 src/store/      Queries per area (songs.js: SongStore and validateSong)
 src/db.js       Opens the database (WAL, foreign keys) and migrates it
